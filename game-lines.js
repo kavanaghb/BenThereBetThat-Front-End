@@ -1,3 +1,65 @@
+const SUPABASE_URL = "https://pkvkezbakcvrhygowogx.supabase.co";
+const SUPABASE_KEY ="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBrdmtlemJha2N2cmh5Z293b2d4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjA1NjIzMDQsImV4cCI6MjA3NjEzODMwNH0.6C4WQvS8I2slGc7vfftqU7vOkIsryfY7-xwHa7uZj_g";
+// Isolated Game Lines client. Only the same public anon configuration as Player Props.
+if(window.supabase?.createClient) window.supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+async function glAccount(path){
+  const {data:{session}}=await window.supabase.auth.getSession();
+  if(!session?.access_token)throw Error("Sign in required");
+  const r=await fetch(window.API_BASE+path,{signal:AbortSignal.timeout(15000),headers:{Authorization:"Bearer "+session.access_token}});
+  if(!r.ok)throw Error("Account check failed");
+  return r.json();
+}
+async function checkSubscriptionStatus(id){
+  window.hasPremiumAccess=false;
+  const info=await glAccount('/api/subscription-details?user_id='+encodeURIComponent(id));
+  window.hasPremiumAccess=['active','pending_cancel'].includes(info.subscription_status)||Date.parse(info.access_until)>Date.now();
+}
+async function refreshFreePassStatus(){
+  window.hasActiveFreePass=false;
+  const pass=(await glAccount('/api/free-pass-status')).free_pass||{};
+  window.freePassSport=pass.sport;
+  window.freePassExpiresAt=pass.expires_at;
+  window.hasActiveFreePass=!!pass.used&&Date.parse(pass.expires_at)>Date.now();
+}
+function isFreePassActiveForSport(sport){
+  return window.hasActiveFreePass&&window.freePassSport===sport&&Date.parse(window.freePassExpiresAt)>Date.now();
+}
+let glBusy=false,glLast='';
+async function initGameLines(){
+ if(glBusy)return;
+ glBusy=true;
+ const by=id=>document.getElementById(id);
+ const scope=by('glScope'),status=by('glStatus'),btn=by('loadGameLinesBtn');
+ scope.disabled=true;
+ btn.textContent='Loading…';
+ if(glLast && glLast!==by('sportSelect').value+'|'+by('gameLinesDate').value){currentGameLines=[];by('gameLinesTimestamp').textContent='';renderGameLines();}
+ status.textContent='Checking access…';
+ by('slate').setAttribute('aria-busy','true');
+ try{
+   gameLinesSubscriptionChecked=false;
+   if(!await resolveGameLinesAccess()){
+     status.textContent='Unable to verify access. Sign in again or retry.';
+     currentGameLines=[];renderGameLines();return;
+   }
+   const key=by('sportSelect').value+'|'+by('gameLinesDate').value;
+   if(key!==glLast){
+     document.body.classList.remove('ncaab-model-mode');
+     currentGameLines=[];by('gameLinesTimestamp').textContent='';
+     by('gameLinesModeNote').textContent='';by('mlbAnalyticsSummary').style.display='none';
+     by('sportsbookFilters').replaceChildren();
+     renderGameLines();
+   }
+   status.textContent='Loading lines…';
+   await glFetchSlate();
+   glLast=key;
+   status.textContent=currentGameLines.some(game=>game.odds_stale)?'Cached lines • Prices may have changed. Refresh before using.':currentGameLines.length?'':'No games for this date. Try another day.';
+ }catch(err){
+   status.textContent='Could not load lines. '+(currentGameLines.length?'Showing the previous snapshot. ':'')+'Tap Refresh lines to retry.';
+   console.warn('Game Lines load failed',err.name);
+ }finally{
+   by('slate').setAttribute('aria-busy','false');scope.disabled=false;btn.textContent='Refresh lines';glBusy=false;
+ }
+}
 let currentGameLines = [];
 let visibleBooks = new Set();
 let bookDisplayNames = {};
@@ -5,8 +67,7 @@ const NEWS_WARNING_THRESHOLD = 6;
 let sortField = "edge";   // default sort
 let sortDirection = "desc";
 let searchFilter = "";
-let currentViewMode = (window.matchMedia && window.matchMedia("(max-width: 700px)").matches)
-  ? "card" : "table"; // mobile defaults to cards; user selection takes precedence
+let currentViewMode="quick";
 let positiveEvOnly = false; // +EV means >0% estimated EV, never point-spread edge
 
 // User-selectable sportsbook spread filter. 50 (maximum) means OFF.
@@ -123,6 +184,7 @@ function applyGameLinesView() {
     currentGameLines.length > 0 && !isMarketEvMode(currentGameLines?.[0]?.mode);
   const isCard = currentViewMode === "card";
   const isQuick = currentViewMode === "quick";
+  document.getElementById('glMarket').hidden=isCard||isQuick||!isMarketEvMode(currentGameLines[0]?.mode);
   const tablePanel = document.getElementById("gameLinesResults");
   const cardPanel = document.getElementById("gameLinesCardView");
   const forecastPanel = document.getElementById("ncaabForecastBoard");
@@ -145,9 +207,12 @@ function applyGameLinesView() {
   if (forecastPanel) forecastPanel.hidden = !ncaab || !isCard;
   if (cardPanel) cardPanel.style.display = isCard && !ncaab ? "grid" : "none";
   if (quickPanel) quickPanel.hidden = !isQuick;
-  if (isQuick) renderQuickPicksView();
+  if(isQuick){
+    document.querySelectorAll(".game-lines-horizontal-scroll").forEach(el=>el.remove());
+    renderQuickPicksView();
+  }
 
-  if (isCard && !ncaab) {
+  if (isCard && !ncaab && currentGameLines.length) {
     renderGameCards();
     document.querySelectorAll(".game-lines-horizontal-scroll").forEach(el => el.remove());
   } else if (!isCard && !isQuick) {
@@ -607,34 +672,8 @@ function setVisibleBooks(bookKeys) {
 // =====================================================
 // 📈 Game Lines EV — Rendering + Pick Tracker Integration
 // =====================================================
-async function initGameLines() {
-
-  console.log("📈 Game Lines page loaded");
-
-  const container =
-    document.getElementById("gameLinesResults");
-
-  if (!container) {
-    console.error("Missing gameLinesResults container");
-    return;
-  }
-
-  // =====================================================
-  // 🔐 CHECK ACCESS FIRST
-  // =====================================================
-  container.innerHTML = "Checking access...";
-
-  const accessAllowed =
-    await resolveGameLinesAccess();
-
-  if (!accessAllowed) {
-    return;
-  }
-
-  container.innerHTML = "Loading...";
-
-  try {
-
+async function glFetchSlate(){
+  const container=document.getElementById('gameLinesResults');
     const dateInput =
       document.getElementById("gameLinesDate");
 
@@ -705,6 +744,7 @@ if (gameLinesIsMlbTrial) {
       await fetch(
         url,
         {
+          signal:AbortSignal.timeout(85000),
           headers: {
             Authorization:
               `Bearer ${session.access_token}`
@@ -722,8 +762,8 @@ if (gameLinesIsMlbTrial) {
       );
     }
 
-    const games =
-      await res.json();
+    const games = await res.json();
+    if(!Array.isArray(games))throw Error("Invalid slate");
 
     // =====================================================
     // 🚫 NO GAMES
@@ -734,6 +774,8 @@ if (gameLinesIsMlbTrial) {
     ) {
 
       currentGameLines = [];
+      for(const id of ['gameLinesTimestamp','gameLinesModeNote','sportsbookFilters'])document.getElementById(id).replaceChildren();
+      document.getElementById('mlbAnalyticsSummary').style.display='none';
       renderNcaabForecastBoard();
       container.innerHTML = "No games found";
       document.getElementById("gameLinesCardView")?.replaceChildren();
@@ -938,16 +980,6 @@ document.getElementById("exportGameLinesCsv")
   ?.addEventListener("click", exportGameLinesCSV);
 
 }
-catch (err) {
-
-  console.error(err);
-
-  container.innerHTML = "Failed to load game lines";
-
-}
-
-}
-
 // =====================================================
 // 🎯 EDGE CLASSIFICATION
 // =====================================================
@@ -1041,6 +1073,11 @@ function formatEdge(edge, teamSpread) {
 // =====================================================
 
 function renderGameLines() {
+  if(!currentGameLines.length){
+    for(const id of ['gameLinesCardView','gameLinesResults','ncaabForecastBoard'])document.getElementById(id).replaceChildren();
+    applyGameLinesView();return;
+  }
+  if(currentViewMode==='quick'){applyGameLinesView();return}
 
   const container = document.getElementById("gameLinesResults");
   renderNcaabForecastBoard();
@@ -1613,9 +1650,9 @@ function renderSportsbookFilters() {
 
     const isChecked = visibleBooks.has(key);
 
-    label.innerHTML = `
-      <input type="checkbox" value="${key}" ${isChecked ? "checked" : ""}> ${name}
-    `;
+    const check=document.createElement("input");
+    check.type="checkbox";check.value=key;check.checked=isChecked;
+    label.append(check," "+name);
 
     label.querySelector("input").addEventListener("change", e => {
 
@@ -2062,6 +2099,7 @@ if (dateInput && !dateInput.value) {
 }
 
   // =====================================================
+  dateInput?.addEventListener("change",()=>{if(!dateInput.value)dateInput.value=getGameLinesCentralTodayYMD();initGameLines()});
   // Load Games button
   // =====================================================
 
@@ -2158,17 +2196,17 @@ mlbLiveOddsBtn?.addEventListener("click", () => {
 
 tableBtn?.addEventListener("click", () => {
   currentViewMode = "table";
-  applyGameLinesView();
+  renderGameLines();
 });
 
 cardBtn?.addEventListener("click", () => {
   currentViewMode = "card";
-  applyGameLinesView();
+  renderGameLines();
 });
 
 quickPicksBtn?.addEventListener("click", () => {
   currentViewMode = "quick";
-  applyGameLinesView();
+  renderGameLines();
 });
 
 applyGameLinesView();
@@ -2656,28 +2694,6 @@ function stopLiveOddsRefresh() {
   }
 }
 
-function startLiveOddsRefresh() {
-  stopLiveOddsRefresh();
-
-  liveOddsRefreshTimer = setInterval(() => {
-    const sport =
-      document.getElementById("sportSelect")?.value;
-
-    if (
-      currentMlbView === "live"
-      && isMarketEvSport(sport)
-    ) {
-      console.log(
-        `🔴 Refreshing live ${sport === "americanfootball_ncaaf" ? "NCAAF" : "MLB"} odds...`
-      );
-      initGameLines(true);
-    }
-  }, 30000);
-}
-
-// =====================================================
-// ⚾ MLB ODDS SCREEN + VALUE PICKS
-// =====================================================
 function formatAmericanOdds(value) {
   if (value === null || value === undefined || value === "") return "-";
   const n = Number(value);
@@ -3343,7 +3359,7 @@ window.showMlbModelBreakdown = function(game, pick = null) {
   if (title) title.textContent = "⚾ MLB Model Breakdown";
 
   const context = game?.model_context || {};
-  const selectedPick = pick || (game?.market_picks || [])[0] || {};
+  const selectedPick = pick || game?.market_picks?.[0] || game?.market_board?.[0] || {};
   const awayPitcher = context.away_pitcher || {};
   const homePitcher = context.home_pitcher || {};
   const factors = selectedPick.model_factors || {};
@@ -3544,6 +3560,7 @@ window.showMlbModelBreakdown = function(game, pick = null) {
     </div>
   `;
 
+  mountGlVisual(content,game,selectedPick,'MLB');
   modal.classList.remove("hidden");
   modal.style.display = "flex";
   modal.setAttribute("aria-hidden", "false");
@@ -4704,6 +4721,7 @@ const evPlusActive =
     </div>
   `;
 
+  mountGlVisual(content,game,selectedPick,'NCAAF',evPlusActive);
   modal.classList.remove("hidden");
   modal.style.display = "flex";
   modal.setAttribute("aria-hidden", "false");
@@ -7387,7 +7405,7 @@ function renderMlbMarketPicks() {
     renderMlbValuePicks();
   }
   else if (currentMlbView === "live") {
-    startLiveOddsRefresh();
+    stopLiveOddsRefresh();
     renderMlbLiveOdds();
   }
   else {
@@ -7959,7 +7977,7 @@ function renderMlbLiveOdds() {
 
   container.innerHTML = `
     <div class="live-refresh-note">
-      🔴 Live ${sportLabel} odds refresh automatically every 30 seconds. Prices can move quickly.
+      🔴 Live ${sportLabel} odds are a snapshot. Tap Refresh lines to update.
     </div>
   `;
 
@@ -8707,7 +8725,7 @@ function btbtQuickNcaabModel(game) {
     model: modelSpread === null ? "—" : btbtQuickSigned(modelSpread),
     vegas: vegasSpread === null ? "—" : btbtQuickSigned(vegasSpread),
     modelRaw: modelSpread, vegasRaw: vegasSpread,
-    edgeRaw: pick ? btbtQuickNum(game.recommended_edge) : null,
+    edgeRaw: pick && btbtQuickNum(game.recommended_edge)!==null ? Math.abs(Number(game.recommended_edge)) : null,
     edge: pick && btbtQuickNum(game.recommended_edge) !== null
       ? `${Math.abs(Number(game.recommended_edge)).toFixed(2)} pts` : "—",
     detail: "NCAAB model spread vs sportsbook consensus; straight-up win % is only a rough, uncalibrated conversion.",
@@ -8715,7 +8733,7 @@ function btbtQuickNcaabModel(game) {
   };
 }
 function btbtQuickMarketModel(game) {
-  const choices = (game.market_picks?.length ? game.market_picks : game.market_board) || [];
+  const choices = [...(game.market_picks||[]),...(game.market_board||[])];
   const qualifying = choices.filter(r => btbtMarketRowAllowed(r) &&
     !game.is_live && btbtQuickNum(r?.expected_value_pct) > 0);
   // Prefer the strongest offered +EV selection. This is the same row data as
@@ -8727,7 +8745,7 @@ function btbtQuickMarketModel(game) {
   };
   const kind = String(row.market || "").toLowerCase();
   const isMoneyline = ["h2h", "moneyline", "ml"].includes(kind) || /moneyline/i.test(String(row.market_label || ""));
-  const model = btbtQuickNum(row.model_probability ?? row.blended_probability);
+  const model = btbtQuickNum(game.mode==="mlb_market" ? row.blended_probability ?? row.model_probability : row.model_probability ?? row.blended_probability);
   const vegas = btbtQuickNum(row.market_probability);
   return {
     selection: String(row.pick_label || "Unnamed selection"),
@@ -8743,9 +8761,10 @@ function btbtQuickMarketModel(game) {
 }
 // Quick Picks sorting is separate from the legacy odds-table sorting.
 // Preserve it when filters rerender the page; reset per sport automatically.
-let btbtQuickSort = { field: null, direction: "desc", sport: null };
+let btbtQuickSort = { field: "edge", direction: "desc", sport: null };
 function btbtQuickSortValue(item, field) {
   const { game, value } = item;
+  if (field === "time") return btbtQuickNum(game.game_timestamp);
   if (field === "game") return `${game.away_team || ""} @ ${game.home_team || ""}`;
   if (field === "selection") return value.selection || "";
   if (field === "win") return btbtQuickNum(value.win);
@@ -8772,69 +8791,72 @@ function renderQuickPicksView() {
   if (!panel) return;
   const ncaab = isNcaabGameLines() && !isMarketEvMode(currentGameLines?.[0]?.mode);
   const sport = document.getElementById("sportSelect")?.value || "";
-  if (btbtQuickSort.sport !== sport) btbtQuickSort = { field: null, direction: "desc", sport };
+  if (btbtQuickSort.sport !== sport) btbtQuickSort = { field: "edge", direction: "desc", sport };
   const games = currentGameLines.filter(gamePassesGameLinesFilters);
   const esc = ncaabEscape;
-  const title = ncaab ? "NCAAB · Quick Spread Picks" : "Quick Picks · Model vs Vegas";
-  const desc = ncaab
-    ? "Same Ben's Model spread picks as Table/Card. Win % is an uncalibrated straight-up estimate from the model margin, NOT used to choose the spread."
-    : "Best positive-EV market selection per game, using the existing market rows. Win % is displayed only for a moneyline pick.";
   const items = games.map((game, originalIndex) => ({
     game,
     originalIndex,
     value: ncaab ? btbtQuickNcaabModel(game) : btbtQuickMarketModel(game)
   }));
   if (btbtQuickSort.field) items.sort((a,b) => btbtQuickCompare(a,b,btbtQuickSort.field,btbtQuickSort.direction));
-  const headings = [
-    ["game", "Game"], ["selection", "Team / selection to pick"],
-    ["win", ncaab ? "Est. win %*" : "Win % (ML only)"],
-    ["model", ncaab ? "Ben's spread" : "Model chance"],
-    ["vegas", ncaab ? "Vegas spread" : "Vegas fair chance"],
-    ["edge", ncaab ? "Spread edge" : "Est. EV"]
-  ];
-  const tableHead = headings.map(([field, label]) => {
-    const active = field === btbtQuickSort.field;
-    const direction = active ? btbtQuickSort.direction : null;
-    const symbol = active ? (direction === "asc" ? "▲" : "▼") : "↕";
-    return `<th scope="col" aria-sort="${active ? (direction === "asc" ? "ascending" : "descending") : "none"}"><button type="button" class="btbt-quick-sort${active ? " is-active" : ""}" data-quick-sort="${field}" title="Sort by ${esc(label)}${active ? (direction === "asc" ? " descending" : " ascending") : ""}" aria-label="Sort by ${esc(label)}${active ? (direction === "asc" ? ", currently ascending" : ", currently descending") : ""}"><span>${esc(label)}</span><span class="btbt-quick-sort-icon" aria-hidden="true">${symbol}</span></button></th>`;
-  }).join("") + `<th scope="col">Model</th>`;
-  const rows = items.map(({game,value:v}, index) => {
-    const time = String(game.game_time_display || "Time TBA");
-    const matchup = `${game.away_team || "Away"} @ ${game.home_team || "Home"}`;
-    const modelLabel = ncaab ? "Model spread" : "Model chance";
-    const vegasLabel = ncaab ? "Vegas spread" : "Vegas fair chance";
-    return `<tr data-quick-row="${index}" title="Tap to see model details">
-      <td class="btbt-quick-game"><strong>${esc(matchup)}</strong><small>${esc(time)}</small></td>
-      <td><strong class="btbt-quick-selection">${esc(v.selection)}</strong><small>${esc(v.market)}</small></td>
-      <td class="btbt-quick-win">${btbtQuickPercent(v.win)}</td>
-      <td data-label="${modelLabel}"><strong>${esc(v.model)}</strong></td>
-      <td data-label="${vegasLabel}"><strong>${esc(v.vegas)}</strong></td>
-      <td class="btbt-quick-edge">${esc(v.edge)}</td>
-      <td><button type="button" class="btbt-quick-detail" data-quick-detail="${index}">Details</button></td>
-    </tr>`;
-  });
-  panel.innerHTML = `<div class="btbt-quick-header"><div><p>BTBT · SAME MODEL, SIMPLER VIEW</p><h2>${esc(title)}</h2><span>${esc(desc)}</span></div><strong>${games.length} games</strong></div>
-    <div class="btbt-quick-scroll"><table class="btbt-quick-table"><thead><tr>${tableHead}</tr></thead><tbody>${rows.join("") || `<tr><td colspan="7">No games match the current filters.</td></tr>`}</tbody></table></div>
-    <p class="btbt-quick-footnote">${ncaab
-      ? "* NCAAB win percentage is an illustrative normal-margin conversion (12-point assumed standard deviation), not a trained or backtested probability. Team to pick means against the spread, NOT necessarily the predicted game winner. Model and Vegas spreads are displayed for that same team."
-      : "Win % is the model's straight-up chance for moneyline selections only. For spreads/totals, model and Vegas percentages describe the selected market outcome (such as covering), not winning the game. Unavailable probabilities appear as —."}</p>`;
+  const cards=items.map(({game,value:v},i)=>{
+    const r=v.rawRow;
+    const matchup=esc(game.away_team||'Away')+' @ '+esc(game.home_team||'Home');
+    const available=ncaab?hasLegacySpreadLean(game):!!r;
+    const price=ncaab?btbtQuickSigned(game.recommended_spread):formatAmericanOdds(r?.best_price);
+    const book=ncaab?'Recommended spread':r?.best_book_name||r?.best_book||'Book unavailable';
+    return `<article class="glPick">
+     <div class="glMeta"><span>${esc(game.game_time_display||'Time TBD')}</span><b>${esc(ncaab?'Spread':r?v.market:game.is_live?'Live':'Pregame')}</b></div>
+     <h2>${matchup}</h2>
+     ${available?`<div class="glPlay"><strong>${esc(v.selection)} ${esc(price)}</strong><small>${esc(book)}</small></div>
+     <div class="glMetrics"><div>Model<b>${esc(v.model)}</b></div><div>${ncaab?'Consensus':'Vegas fair'}<b>${esc(v.vegas)}</b></div><div>${ncaab?'Gap':'Est. EV'}<b>${esc(v.edge.replace(' EV',''))}</b></div></div>`:`<p>${game.is_live?'Pregame picks closed':esc(v.selection)}</p>`}
+     ${available&&!game.is_live?`<button type="button" data-save-quick="${i}" style="background:#214cb8;color:white;border-radius:9px;width:100%;padding:11px;min-height:44px;margin-top:8px">＋ Add to Pick Tracker</button>`:''}
+     ${ncaab||r?`<button data-quick-detail="${i}" aria-label="View model details for ${matchup}">View details <span aria-hidden="true">→</span></button>`:''}
+    </article>`;
+  }).join('');
+  panel.innerHTML=`<div class="glIntro"><div><strong>${games.length} of ${currentGameLines.length} games</strong><small>${ncaab?'Spreads for the selected team. Gap is measured in points.':'Best positive estimated EV per game. Percentages apply to the selected outcome.'}</small></div>
+    <select aria-label="Sort games" id="glSort"><option value="edge">${ncaab?'Largest gap':'Highest EV'}</option><option value="time">Start time</option><option value="game">Away team A–Z</option></select></div>
+    <div class="glGrid">${cards||(currentGameLines.length?'<p>No matches. Clear the search or adjust your filters.</p>':'')}</div>`;
+  const sort=panel.querySelector('#glSort');
+  sort.value=btbtQuickSort.field;
+  sort.onchange=()=>{
+    btbtQuickSort={field:sort.value,direction:sort.value==='edge'?'desc':'asc',sport};
+    renderQuickPicksView();panel.querySelector('#glSort').focus();
+  };
   const showRow = index => {
     const item = items[index];
     if (!item) return;
     if (ncaab) window.showModelBreakdown(item.game);
     else if (item.value.rawRow) showMarketRowBreakdown(item.game, item.value.rawRow);
   };
-  panel.querySelectorAll("[data-quick-sort]").forEach(button => {
-    button.addEventListener("click", () => {
-      const field = button.dataset.quickSort;
-      // Highest numeric result first; alphabetical columns start A to Z.
-      const initialDirection = ["game", "selection"].includes(field) ? "asc" : "desc";
-      const direction = btbtQuickSort.field === field
-        ? (btbtQuickSort.direction === "asc" ? "desc" : "asc") : initialDirection;
-      btbtQuickSort = { field, direction, sport };
-      renderQuickPicksView();
-    });
-  });
+  panel.querySelectorAll('[data-save-quick]').forEach(btn=>btn.addEventListener('click',async e=>{
+    e.stopPropagation();if(btn.disabled)return;
+    const {game,value}=items[Number(btn.dataset.saveQuick)];
+    const row=value.rawRow, market=ncaab?'spread':row?.market;
+    const team=ncaab?game.recommended_team:row?.selection;
+    const isSpread=['spread','spreads'].includes(market);
+    const line=ncaab?game.recommended_spread:row?.point;
+    const league=game.sport||sport;
+    if(!team||!market||!game.game_date||(!['moneyline','h2h','ml'].includes(market)&&(line==null||line===''||!Number.isFinite(Number(line)))))return alert('Incomplete selection. Refresh the game first.');
+    btn.disabled=true;let saved=false;
+    try{
+      const mlb=['baseball_mlb','mlb'].includes(league);
+      const m=await bt203Money(value.selection+' · '+game.event_title,isSpread?Number(line):null,mlb&&!game.game_pk);
+      if(!m)return;
+      const session=(await window.supabase.auth.getSession())?.data?.session;
+      if(!session?.access_token)return alert('Sign in before saving.');
+      const selected=isSpread?m.spread:line??null;
+      const pick={sport:league,event:game.event_title,event_id:game.event_id,game_date:game.game_date,player:team,market,outcome:team,line:selected,
+       game_pk:mlb?(game.game_pk||m.pk||null):null,home_team:game.home_team,away_team:game.away_team,
+       commence_time:game.game_timestamp?new Date(game.game_timestamp*1000).toISOString():null};
+      const title=team+' '+(selected==null?'ML':(isSpread&&selected>0?'+':'')+selected)+' · '+game.event_title;
+      const res=await fetch(window.API_BASE+'/api/slips/manual',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
+        body:JSON.stringify({...m,slip_type:'regular',auto_game:true,platform:'regular',title,picks:[pick]})});
+      if(!res.ok)throw Error('Unable to save. Check your tracker before retrying.');
+      saved=true;btn.textContent='Saved to tracker';localStorage.setItem('bt203Refresh',String(Date.now()));
+    }catch(err){if(!saved)alert(err.message)}finally{btn.disabled=saved}
+  }));
   panel.querySelectorAll("[data-quick-detail]").forEach(btn => {
     btn.addEventListener("click", e => {e.stopPropagation(); showRow(Number(btn.dataset.quickDetail));});
   });
@@ -8984,6 +9006,7 @@ window.showNcaabGameBreakdown = function(game) {
     </section>
     <div class="btbt-ncaab-detail-warning">A spread-point difference is not a calculated probability or +EV percentage. Table and Card display the same prediction; neither is a backtested guarantee.</div>
   </div>`;
+  mountGlVisual(content,game,null,'NCAAB');
   modal.classList.remove("hidden");
   modal.style.display = "flex";
   modal.setAttribute("aria-hidden", "false");
@@ -8991,3 +9014,217 @@ window.showNcaabGameBreakdown = function(game) {
     document.createTextNode("Ben's NCAAB Model Details")
   );
 };
+
+
+// R17. Read only the active game and selected market. No network requests.
+function glVisual(game,pick,league,adjusted=false) {
+ const esc=ncaabEscape;
+ const n=v=>typeof v==='number'||(typeof v==='string'&&v.trim())?btbtQuickNum(v):null;
+ const prob=v=>n(v)!==null&&n(v)>=0&&n(v)<=1?n(v)*100:null;
+ const signed=v=>(v>0?'+':'')+Number(v.toFixed(2));
+ const odds=v=>n(v)!==null&&Math.abs(n(v))>=100?n(v):null;
+ const books=game.book_names||bookDisplayNames||{};
+ const away=game.away_team||'Away', home=game.home_team||'Home';
+ const pages=[];
+ let title='',big='',caption='',sub='',negative=false;
+ // Signed scales have a shared zero. Probability bars always span 0 to 100.
+ function plot(series,kind='signed',marker=null){
+   const rows=series.filter(r=>n(r[1])!==null);
+   if(!rows.length)return '';
+   const pct=kind==='pct', positive=kind==='positive';
+   const max=pct?100:Math.max(0.01,...rows.map(r=>Math.abs(r[1])),Math.abs(marker||0));
+   const x=v=>pct||positive?100*v/max:50+50*v/max;
+   const origin=x(0);
+   return rows.map(([label,value,color,extra])=>{
+     const end=x(value);
+     const display=pct?value.toFixed(1)+'%':positive?value.toFixed(1):signed(value);
+     return `<div class="gvLine"><div class="gvLabel"><span>${esc(label)}</span><strong>${esc(extra?extra+'  ·  ':'')}${esc(display)}</strong></div>
+     <div class="gvTrack" aria-hidden="true"><i class="${color||''}" style="left:${Math.min(origin,end)}%;width:${Math.abs(end-origin)}%"></i>
+     ${origin?'<b style="left:50%"></b>':''}${marker===null?'':'<em style="left:'+x(marker)+'%"></em>'}</div></div>`;
+   }).join('');
+ }
+ function page(label,heading,body,help){
+   if(body)pages.push([label,'<h4>'+esc(heading)+'</h4>'+body+'<p>'+esc(help)+'</p>']);
+ }
+ if(league==='NCAAB'){
+   const team=game.recommended_team===away?away:home, isHome=team===home;
+   const margin=n(game.model_spread),base=n(game.consensus_home);
+   const model=margin===null?null:margin*(isHome?-1:1);
+   const consensus=base===null?null:base*(isHome?1:-1);
+   const line=n(game.recommended_spread);
+   title=team+' spread';
+   if(model!==null&&consensus!==null){
+     big=Math.abs(consensus-model).toFixed(2)+' pts';
+     caption='Model vs consensus';
+   }
+   sub=hasLegacySpreadLean(game)&&line!==null?'Lean · '+game.recommended_team+' '+signed(line):'No spread lean';
+   const quotes=Object.entries(game.books?.[team]||{}).filter(([,v])=>n(v)!==null).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[books[k]||k,n(v),'gvBlue']);
+   const pair=[["Ben’s model",model,'gvMint'],['Vegas consensus',consensus,'gvBlue']];
+   if(line!==null&&hasLegacySpreadLean(game))pair.push(['Recommended line',line,'gvGold']);
+   page('Spread','Spread comparison',plot(pair),'Center is pick’em. Negative spreads are left of zero. The gap is measured in points.');
+   const d=game.debug||{};
+   let match='';
+   for(const [key,label] of [['adj_off','Adjusted offense · higher is better'],['adj_def','Adjusted defense · lower is better'],['tempo','Tempo · possessions per 40 minutes']]){
+     const a=n(d['away_'+key]),h=n(d['home_'+key]);
+     if(a!==null&&h!==null&&a>0&&h>0)match+='<div class="gvPair">'+esc(label)+'</div>'+plot([[away,a,'gvBlue'],[home,h,'gvMint']],'positive');
+   }
+   page('Matchup','Team comparison',match,'Efficiency is points per 100 possessions. Each pair uses its own scale from zero.');
+   page('Books',team+' · all posted spreads',plot(quotes,'signed',model),'Higher spreads favor this side. '+(model!==null?'The dotted marker shows the model line.':''));
+ }else{
+   const mlb=league==='MLB', p=pick||{},ctx=game.model_context||{};
+   const market=prob(p.market_probability),price=odds(p.best_price);
+   const needed=price===null?null:100*americanImpliedProbability(price);
+   const final=prob(mlb?p.blended_probability??p.model_probability:p.model_probability??p.blended_probability);
+   const ev=n(p.expected_value_pct);
+   title=p.pick_label||p.selection||p.market_label||'Market comparison';
+   if(ev!==null){negative=ev<0;big=signed(ev)+'%';caption='Estimated EV'}
+   sub=[p.market_label||p.market,p.best_book_name||p.best_book,price===null?'':formatAmericanOdds(price)].filter(Boolean).join(' · ');
+   const series=[['Vegas no-vig',market,'gvBlue']];
+   if(mlb)series.push(['Stats-adjusted',prob(p.baseball_probability),'gvLilac']);
+   else if(adjusted)series.push(['Team model',prob(p.team_model_probability),'gvLilac']);
+   if(final!==null)series.push([!mlb&&!adjusted?'Final estimate':'Final model',final,'gvMint']);
+   series.push(['Break-even at best price',needed,'gvGold']);
+   const gap=final!==null&&needed!==null?final-needed:null;
+   page('Chance',gap===null?'Outcome probability':Math.abs(gap).toFixed(2)+' percentage points '+(Math.abs(gap)<.005?'from':gap>0?'above':'below')+' break-even',
+    plot(series,'pct',needed),(!mlb&&!adjusted?'Market-based estimate. ':'')+'Bars run from 0 to 100%. '+(needed===null?'':'Break-even assumes a win or loss, excluding pushes.'));
+   const prices=Object.entries(p.prices||{}).filter(([,v])=>odds(v?.price)!==null).map(([k,v])=>
+     [v.book_name||books[k]||k,100*americanImpliedProbability(v.price),k===p.best_book?'gvMint':'gvBlue',formatAmericanOdds(odds(v.price))]).sort((a,b)=>a[1]-b[1]);
+   page('Books','Break-even by sportsbook',plot(prices,'pct',final),'Lower is better for this selection. '+(final===null?'':'The dotted marker shows the final estimate.'));
+   if(mlb){
+     const f=p.model_factors||{},val=k=>n(f[k]??ctx[k]);
+     page('Matchup','Run adjustments',plot([[away+' offense',val('away_offense_runs'),'gvBlue'],[home+' offense',val('home_offense_runs'),'gvMint'],[away+' starter quality',val('away_pitcher_quality_runs'),'gvBlue'],[home+' starter quality',val('home_pitcher_quality_runs'),'gvMint']]),'Center is zero runs. Positive starter quality favors the pitcher. Positive offense favors the hitters.');
+   }else if(adjusted){
+     const c=ctx.components||{};
+     page('Factors','What moves the home margin?',plot([['Team strength',n(c.base_power_margin_home),'gvMint'],['Passing',n(c.pass_matchup_adjustment_home),'gvBlue'],['Rushing',n(c.rush_matchup_adjustment_home),'gvBlue'],['Home field',n(c.home_field_adjustment),'gvGold']]),'Points to the right favor '+home+'. Points to the left favor '+away+'.');
+   }
+ }
+ if(!pages.length)return '';
+ return `<section class="gv" aria-label="Game line charts">
+ <div class="gvTop"><div><small>${league} &nbsp; / &nbsp; ${esc(game.is_live?'LIVE SNAPSHOT':'GAME LINES')}</small><h3>${esc(title)}</h3></div>
+ ${big?'<div class="gvHero'+(negative?' gvNegative':'')+'"><strong>'+esc(big)+'</strong><small>'+esc(caption)+'</small></div>':''}</div>
+ ${sub?'<div class="gvSub">'+esc(sub)+'</div>':''}
+ ${game.odds_stale?'<p>Cached lines · Refresh to check prices.</p>':''}
+ ${pages.length>1?'<div class="gvSwitch" role="group" aria-label="Chart view">'+pages.map(([label],i)=>'<button type="button" aria-pressed="'+(i===0)+'" data-gv="'+i+'">'+label+'</button>').join('')+'</div>':''}
+ ${pages.map(([,body],i)=>'<div class="gvPage" '+(i?'hidden':'')+'>'+body+'</div>').join('')}</section>`;
+}
+function mountGlVisual(content,game,pick,league,adjusted){
+ const output=glVisual(game,pick,league,adjusted);
+ if(output){
+   content.insertAdjacentHTML('afterbegin',output);
+   const root=content.querySelector('.gv');
+   glAddLogos(root,game);
+   root.querySelectorAll('[data-gv]').forEach(btn=>btn.onclick=()=>{
+     root.querySelectorAll('[data-gv]').forEach(b=>b.setAttribute('aria-pressed',String(btn===b)));
+     root.querySelectorAll('.gvPage').forEach((panel,i)=>panel.hidden=i!==Number(btn.dataset.gv));
+   });
+ }
+ content.scrollTop=0;
+ const box=content.closest('.analytics-modal-content');
+ if(box)box.scrollTop=0;
+}
+
+let TEAM_LOGO_MAP = {};
+function normalizeTeamLogoKey(teamName) {
+  return String(teamName || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\bstate\b/g, "st")
+    .replace(/[^\w\s]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+// ===================================================
+// ⭐ GET TEAM LOGO URL — supports direct college URLs
+// ===================================================
+function getTeamLogoUrl(teamName) {
+  if (!teamName) {
+    console.warn("❌ getTeamLogoUrl(): no teamName received");
+    return null;
+  }
+
+  const exactKey = teamName.toLowerCase().trim();
+
+  // Try exact match first.
+  let meta = TEAM_LOGO_MAP[exactKey];
+
+  // Then try normalized provider-name matching.
+  if (!meta) {
+    const wanted = normalizeTeamLogoKey(teamName);
+
+    const matchedKey = Object.keys(TEAM_LOGO_MAP).find(
+      key => normalizeTeamLogoKey(key) === wanted
+    );
+
+    if (matchedKey) {
+      meta = TEAM_LOGO_MAP[matchedKey];
+    }
+  }
+
+  if (!meta) {
+    console.warn(`❌ No logo meta found for team="${teamName}"`);
+    return null;
+  }
+
+  // NCAAF direct CFBD logo URL.
+  if (meta.url) {
+    return meta.url;
+  }
+
+  // Existing pro / legacy logo behavior.
+  const baseByLeague = {
+    nfl:   "https://a.espncdn.com/i/teamlogos/nfl/500",
+    nba:   "https://a.espncdn.com/i/teamlogos/nba/500",
+    mlb:   "https://a.espncdn.com/i/teamlogos/mlb/500",
+    nhl:   "https://a.espncdn.com/i/teamlogos/nhl/500",
+    ncaaf: "https://a.espncdn.com/i/teamlogos/ncaa/500",
+    ncaab: "https://a.espncdn.com/i/teamlogos/ncaa/500"
+  };
+
+  const base = baseByLeague[meta.league];
+
+  if (!base || !meta.slug) {
+    console.warn(`❌ Invalid logo meta for team="${teamName}"`, meta);
+    return null;
+  }
+
+  return `${base}/${meta.slug}.png`;
+}
+
+
+
+let glLogoPromise;
+function glAddLogos(root,game){
+ if(!root)return;
+ glLogoPromise ||= fetch('team_logos.json').then(r=>{if(!r.ok)throw Error('Logo map unavailable');return r.json()}).then(m=>{TEAM_LOGO_MAP=m||{}}).catch(()=>{});
+ glLogoPromise.then(()=>{if(!root.isConnected)return;const box=document.createElement('div');box.className='btMatchLogos';for(const team of [game.away_team,game.home_team]){if(!team)continue;const item=document.createElement('span');const url=getTeamLogoUrl(team);if(url&&/^https?:\/\//i.test(url)){const img=document.createElement('img');img.src=url;img.alt='';img.onerror=()=>img.remove();item.append(img)}item.append(document.createTextNode(team));box.append(item)}if(box.childElementCount)root.prepend(box)});
+}
+
+// Optional cash fields. Return includes stake. An actual payout always takes priority.
+function bt203Money(label,spread=null,mlb=false){
+ return new Promise(resolve=>{
+  const d=document.createElement('dialog');
+  d.style.cssText='box-sizing:border-box;width:min(420px,94vw);padding:22px;border-radius:18px;background:white;color:#142744;border:1px solid #d6dfed;box-shadow:0 14px 70px #10204044;max-height:90dvh;overflow:auto;margin:auto';
+  d.innerHTML=`<style>dialog.bt203::backdrop{background:#09173399}dialog.bt203 label,dialog.bt203 p{display:block;color:#314865!important;font:500 14px/1.5 system-ui;text-align:left;margin:10px 0}dialog.bt203 input,dialog.bt203 select{box-sizing:border-box;width:100%;font:16px system-ui;padding:10px;border:1px solid #bccde0;border-radius:8px;background:white!important;color:#142744!important;margin:4px 0}dialog.bt203 button{font:600 15px system-ui;padding:12px 15px;border-radius:10px;background:#204db6;color:white;border:0;cursor:pointer}</style>
+  <form style="display:block;background:white;padding:0;margin:0"><strong style="font:700 21px system-ui;color:#142744">Save to Pick Tracker</strong>
+  <p id="moneyLabel"></p>
+  ${spread!==null?'<label>Selected team spread<input name="spread" type="number" step="0.01" required></label>':''}
+  ${mlb?'<label>MLB gamePk (optional for single games)<input name="pk" type="number" min="1" max="2147483647" placeholder="Needed for doubleheaders"></label>':''}
+  <label>Wager ($) · optional<input type="number" name="stake" inputmode="decimal" min="0" step=".01" max="9999999" placeholder="0.00"></label>
+  <label>Payout including wager ($) · optional<input type="number" name="paid" inputmode="decimal" min="0" step=".01" max="9999999" placeholder="Total returned"></label>
+  <label>Payout type<select name="kind"><option value="expected">Potential return if won</option><option value="actual">Already paid — actual return</option></select></label>
+  <p class="explain"></p><div style="display:flex;gap:8px;justify-content:end"><button type="button" style="background:#e6edf9;color:#16345a">Cancel</button><button type="submit">Save slip</button></div></form>`;
+  d.className='bt203';document.body.append(d);
+  const f=d.querySelector('form'),el=f.elements;
+  d.querySelector('#moneyLabel').textContent=label;
+  if(spread!==null)el.spread.value=spread;
+  const show=()=>{const has=el.paid.value!==''&&el.stake.value!=='';
+   d.querySelector('.explain').textContent=has?(el.kind.value==='actual'?'Calendar profit now: $':'Profit if won: $')+(+el.paid.value- +el.stake.value).toFixed(2)+(el.kind.value==='actual'?'':' · A loss returns $0. A push refunds the wager.'):'Leave both blank to track picks only. Calendar profit requires both amounts.';};
+  f.oninput=show;show();
+  let answer=null;
+  d.onclose=()=>{d.remove();resolve(answer)};
+  f.querySelector('button').onclick=()=>d.close();
+  f.onsubmit=e=>{e.preventDefault();answer={stake:el.stake.value===''?null:+el.stake.value,return_amount:el.paid.value===''?null:+el.paid.value,return_kind:el.kind.value,spread:spread===null?null:+el.spread.value,pk:el.pk?.value?+el.pk.value:null};d.close()};
+  d.showModal();
+ });
+}

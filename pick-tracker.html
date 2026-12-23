@@ -10,6 +10,7 @@
 </script>
 
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Pick Tracker</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
@@ -43,10 +44,9 @@ function attachPickTrackerAuthWatchdog() {
       console.log("✅ Pick Tracker token refreshed");
     }
 
-    if (event === "SIGNED_OUT" || !session) {
+    if (event === "SIGNED_OUT" || (event === "INITIAL_SESSION" && !session)) {
       console.warn("⚠️ Pick Tracker session expired");
-      alert("Your session expired. Reloading the page…");
-      location.reload();
+      document.getElementById("trackerStatus").textContent = "Sign in on the home page to view your picks.";
     }
   });
 }
@@ -91,7 +91,7 @@ window.addEventListener("error", (e) => {
   <link rel="stylesheet" href="style.css" />
 </head>
 
-<body>
+<body class="btbt-tracker">
 
 
 
@@ -208,42 +208,11 @@ window.addEventListener("error", (e) => {
 
 
 
-  <h1>Pick Tracker</h1>
-
-<div id="trackerStatus">Loading...</div>
-
-<!-- ===================================== -->
-<!-- 🔘 Navigation & Analytics Buttons -->
-<!-- ===================================== -->
-<div class="tracker-button-row">
-  <button id="goHomeBtn" class="tracker-btn">
-    🏠 Back to Home
-  </button>
-
-  <button id="goGameLinesBtn" class="tracker-btn">
-  📈 Game Lines EV
-  </button>
-
-  <button id="openAnalyticsBtn" class="tracker-btn primary">
-    📊 View Analytics
-  </button>
-  <button id="openBankrollTrackerBtn" class="tracker-btn primary">
-    💰 Daily Profit Tracker
-  </button>
-  <button id="importExcelBtn" class="tracker-btn secondary">
-    📥 Import Slips (Excel)
-  </button>
-
-  <button id="downloadTemplateBtn" class="tracker-btn">
-  📄 Download Excel Template
-  </button>
-
-  <button id="openManualSlipBtn" class="tracker-btn">
-  ✍️ Create Manual Slip
-  </button>
-
-
-
+<div id="ptTop">
+ <nav><a href="index.html">Ben There <b>Bet That!</b></a><button id="goHomeBtn">Player Props</button><button id="goGameLinesBtn">Game Lines EV</button></nav>
+ <div class="ptHeading"><h1>Pick Tracker</h1><button id="openManualSlipBtn">＋ Manual slip</button></div>
+</div>
+<div>
   <input
    type="file"
    id="excelFileInput"
@@ -321,6 +290,7 @@ window.addEventListener("error", (e) => {
     </div>
 
 
+    <label class="tracker-auto-label"><input id="manualAutoGrade" type="checkbox" checked /> Auto-grade supported props from game results</label>
     <!-- Picks -->
     <div id="manualPicksContainer"></div>
 
@@ -343,168 +313,32 @@ window.addEventListener("error", (e) => {
 <!-- 🔍 Slip & Analytics Filters -->
 <!-- ===================================== -->
 
-<div class="tracker-filters">
-
-  <!-- From Date -->
-  <div class="filter-group">
-  <label>From</label>
-  <div class="date-input">
-    <input
-      type="date"
-      id="filterStartDate"
-      placeholder="Select date"
-    />
-    <span class="calendar-icon">📅</span>
-  </div>
-</div>
-
-
-  <!-- To Date -->
-  <div class="filter-group">
-  <label>To</label>
-  <div class="date-input">
-    <input
-      type="date"
-      id="filterEndDate"
-      placeholder="Select date"
-    />
-    <span class="calendar-icon">📅</span>
-  </div>
-</div>
-
-
-  <!-- ⚡ Quick Date Range -->
-  <div class="filter-group">
-    <label>Quick Range</label>
-    <select id="quickDateRange">
-      <option value="">Custom</option>
-      <option value="24h">Last 24 Hours</option>
-      <option value="48h">Last 48 Hours</option>
-      <option value="7d">Last 7 Days</option>
-      <option value="30d">Last 30 Days</option>
-      <option value="all">All Time</option>
-    </select>
-  </div>
-
-  <!-- Platform -->
-  <div class="filter-group">
-    <label>Platform</label>
-    <select id="filterPlatform">
-      <option value="all">All</option>
-      <option value="prizepicks">PrizePicks</option>
-      <option value="underdog">Underdog</option>
-      <option value="dabble">Dabble</option>   <!-- ✅ ADD -->
-      <option value="regular">Regular Bets</option>
-    </select>
-
-
-  </div>
-
-  <!-- Apply -->
-  <button id="applyFiltersBtn" class="tracker-btn primary">
-    Apply Filters
-  </button>
-
-
-  <!-- 🔍 Slip Search -->
-<div class="slip-search-bar">
-  <input
-    type="text"
-    id="slipSearchInput"
-    placeholder="Search by sport, team, or player..."
-  />
-
-  <label class="slip-search-checkbox">
-    <input type="checkbox" id="completedOnlyCheckbox" />
-    Unfinished only
-
-  </label>
-</div>
-
-</div>
-
-
 <!-- ===================================== -->
 <!-- 📊 Analytics Summary -->
 <!-- ===================================== -->
-<div id="analyticsSummary" class="analytics-card">
-  <h3>📊 Your Performance</h3>
-
-  <div class="analytics-grid">
-    <div class="stat">
-      <div class="stat-label">Slip Win %</div>
-      <div id="slipWinPct" class="stat-value">—</div>
-    </div>
-
-    <div class="stat">
-      <div class="stat-label">Pick Win %</div>
-      <div id="pickWinPct" class="stat-value">—</div>
-    </div>
-
-    <!-- 💰 ROI -->
-    <div class="stat">
-      <div class="stat-label">ROI</div>
-      <div id="roiPct" class="stat-value">—</div>
-      <div id="roiSub" class="stat-sub"></div>
-    </div>
-
-    <!-- 🚫 Missing $ -->
-    <div class="stat">
-      <div class="stat-label">Slips w/o $</div>
-      <div id="missingDollarPct" class="stat-value">—</div>
-    </div>
-
-
-    <div class="stat">
-      <div class="stat-label">Slips</div>
-      <div id="slipCounts" class="stat-sub">—</div>
-    </div>
-
-    <div class="stat">
-      <div class="stat-label">Picks</div>
-      <div id="pickCounts" class="stat-sub">—</div>
-    </div>
-  </div>
-</div>
-
-
-
-
-
-
 <!-- ===================================== -->
 <!-- 💰 Daily Profit Tracker -->
 <!-- ===================================== -->
-<div id="bankrollTrackerModal" class="bankroll-modal hidden" aria-hidden="true">
-  <div class="bankroll-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="bankrollTrackerTitle">
+<div id="bankrollTrackerModal" class="ptBoard">
+  <div class="ptInner" aria-labelledby="bankrollTrackerTitle">
     <section class="bankroll-panel">
-      <header class="bankroll-header">
-        <div>
-          <h2 id="bankrollTrackerTitle">💰 Daily Profit Tracker</h2>
-          <p>Track daily betting results, deposits, withdrawals, and bankroll movement.</p>
-        </div>
-
-        <button id="closeBankrollTrackerBtn" class="bankroll-modal-close" type="button" aria-label="Close Daily Profit Tracker">
-          ✖
-        </button>
-      </header>
-
       <nav class="bankroll-tabs" aria-label="Daily Profit Tracker views">
         <button class="bankroll-tab active" type="button" data-bankroll-tab="calendar">
-          📅 Calendar
+          Profit calendar
         </button>
         <button class="bankroll-tab" type="button" data-bankroll-tab="entry">
-          ➕ Add Entry
+          ＋ Add entry
         </button>
       </nav>
 
       <div class="bankroll-summary-grid">
+<div id="ptChart"><div class="ptChartTitle">Cumulative profit <span id="ptPeriod"></span></div><div class="ptPlot"><canvas id="ptCurve" role="img" aria-label="Cumulative monthly betting profit"></canvas><p id="ptEmpty"></p></div></div>
         <div class="bankroll-stat">
-          <span>Monthly Profit</span>
+          <span>Monthly profit</span>
           <strong id="bankrollMonthlyProfit">—</strong>
         </div>
         <div class="bankroll-stat">
-          <span>Amount Wagered</span>
+          <span>Amount wagered</span>
           <strong id="bankrollTotalWagered">—</strong>
         </div>
         <div class="bankroll-stat">
@@ -517,7 +351,7 @@ window.addEventListener("error", (e) => {
           <small id="bankrollOverallRoiSub">All tracked bets</small>
         </div>
         <div class="bankroll-stat">
-          <span>Bankroll Movement</span>
+          <span>Bankroll movement</span>
           <strong id="bankrollMovement">—</strong>
         </div>
       </div>
@@ -561,7 +395,7 @@ window.addEventListener("error", (e) => {
                 🗑️ Delete Day Entries
               </button>
               <button id="bankrollAddSelectedDayBtn" class="bankroll-primary-btn" type="button">
-                ➕ Add Entry
+                ＋ Add entry
               </button>
             </div>
           </div>
@@ -657,7 +491,7 @@ window.addEventListener("error", (e) => {
 
             <div id="bankrollBetFields" class="bankroll-bet-fields">
               <div class="bankroll-field">
-                <label for="bankrollAmountWagered">Amount Wagered</label>
+                <label for="bankrollAmountWagered">Amount wagered</label>
                 <input id="bankrollAmountWagered" type="number" min="0" step="0.01" placeholder="20.00" />
               </div>
 
@@ -1567,6 +1401,143 @@ window.addEventListener("error", (e) => {
 </style>
 
 
+<section id="ptHistory">
+<div class="ptHeading"><h2>Slips</h2><span id="trackerStatus" role="status">Loading…</span>
+<button id="openAnalyticsBtn">Analytics</button><details id="ptExcel"><summary>Excel</summary><div><button id="importExcelBtn">Import slips</button><button id="downloadTemplateBtn">Download template</button></div></details></div>
+<div class="ptSearch"><div class="slip-search-bar">
+  <input
+    type="text"
+    id="slipSearchInput"
+    placeholder="Search by sport, team, or player..."
+  />
+
+  <label class="slip-search-checkbox">
+    <input type="checkbox" id="completedOnlyCheckbox" />
+    Unfinished only
+
+  </label>
+</div>
+
+<details id="ptRange"><summary>Filters</summary><div class="tracker-filters">
+
+  <!-- From Date -->
+  <div class="filter-group">
+  <label>From</label>
+  <div class="date-input">
+    <input
+      type="date"
+      id="filterStartDate"
+      placeholder="Select date"
+    />
+    <span class="calendar-icon">📅</span>
+  </div>
+</div>
+
+
+  <!-- To Date -->
+  <div class="filter-group">
+  <label>To</label>
+  <div class="date-input">
+    <input
+      type="date"
+      id="filterEndDate"
+      placeholder="Select date"
+    />
+    <span class="calendar-icon">📅</span>
+  </div>
+</div>
+
+
+  <!-- ⚡ Quick Date Range -->
+  <div class="filter-group">
+    <label>Quick Range</label>
+    <select id="quickDateRange">
+      <option value="">Custom</option>
+      <option value="24h">Last 24 Hours</option>
+      <option value="48h">Last 48 Hours</option>
+      <option value="7d">Last 7 Days</option>
+      <option value="30d">Last 30 Days</option>
+      <option value="all">All Time</option>
+    </select>
+  </div>
+
+  <!-- Platform -->
+  <div class="filter-group">
+    <label>Platform</label>
+    <select id="filterPlatform">
+      <option value="all">All</option>
+      <option value="prizepicks">PrizePicks</option>
+      <option value="underdog">Underdog</option>
+      <option value="dabble">Dabble</option>   <!-- ✅ ADD -->
+      <option value="regular">Regular Bets</option>
+    </select>
+
+
+  </div>
+
+  <!-- Apply -->
+  <button id="applyFiltersBtn" class="tracker-btn primary">
+    Apply Filters
+  </button>
+
+
+  <!-- 🔍 Slip Search -->
+</div></details></div><div id="analyticsSummary" class="analytics-card">
+  
+
+  <div class="analytics-grid">
+    <div class="stat">
+      <div class="stat-label">Slip Win %</div>
+      <div id="slipWinPct" class="stat-value">—</div>
+    </div>
+
+    <div class="stat">
+      <div class="stat-label">Pick Win %</div>
+      <div id="pickWinPct" class="stat-value">—</div>
+    </div>
+
+    <!-- 💰 ROI -->
+    <div class="stat">
+      <div class="stat-label">ROI</div>
+      <div id="roiPct" class="stat-value">—</div>
+      <div id="roiSub" class="stat-sub"></div>
+    </div>
+
+    <!-- 🚫 Missing $ -->
+    <div class="stat">
+      <div class="stat-label">Missing amounts</div>
+      <div id="missingDollarPct" class="stat-value">—</div>
+    </div>
+
+
+    <div class="stat">
+      <div class="stat-label">Slips</div>
+      <div id="slipCounts" class="stat-sub">—</div>
+    </div>
+
+    <div class="stat">
+      <div class="stat-label">Picks</div>
+      <div id="pickCounts" class="stat-sub">—</div>
+    </div>
+  </div>
+</div>
+
+
+
+
+
+
+<section class="tracker-auto-panel" aria-label="Grading">
+ 
+ <div class="tracker-auto-actions">
+   <button class="tracker-btn secondary" id="trackerPreviewBtn" type="button">Preview</button>
+   <button class="tracker-btn primary" id="trackerCheckBtn" type="button">Check results</button>
+   <label class="tracker-auto-label"><input id="trackerAutoCheck" type="checkbox" /> Auto-check when opening tracker</label>
+ </div>
+ <p id="trackerCheckStatus" role="status" aria-live="polite">Checks include pending picks from all dates, even when filters are active.</p>
+</section>
+
+</section>
 <div id="slipList" class="slip-list"></div>
 
 
@@ -3034,7 +3005,7 @@ const { data, error } =
 
   await new Promise(r => setTimeout(r, 500));
 
-  const retry = await window.supabase.auth.getSession();
+  const retry = await window.supabaseClient.auth.getSession();
   if (retry?.data?.session?.access_token) {
     window.authToken = retry.data.session.access_token;
     return retry.data.session.access_token;
@@ -3142,7 +3113,7 @@ function startStatusPolling(slipId) {
   const intervalId = setInterval(async () => {
     try {
       // 🔐 Ensure we still have a valid session before polling
-      const { data } = await window.supabase.auth.getSession();
+      const { data } = await window.supabaseClient.auth.getSession();
       if (!data?.session?.access_token) {
         console.warn("🔒 Polling paused — no valid session");
         throw new Error("NO_SESSION");
@@ -3196,6 +3167,7 @@ function buildManualPickRow() {
 
     <input class="mp-date" type="date" />
 
+    <input class="mp-pk" hidden type="number" min="1" step="1" placeholder="MLB gamePk (optional)" aria-label="MLB gamePk, required to auto-grade doubleheaders" />
     <input class="mp-player" placeholder="Player" />
 
     <select class="mp-market" disabled>
@@ -3223,6 +3195,7 @@ function buildManualPickRow() {
   // 🔁 Populate markets when sport changes
   sportSelect.addEventListener("change", () => {
     const sport = sportSelect.value;
+    row.querySelector(".mp-pk").hidden=!sport.toLowerCase().endsWith("mlb");
     const markets = MANUAL_MARKETS_BY_SPORT[sport] || [];
 
     marketSelect.innerHTML =
@@ -3447,10 +3420,11 @@ document
         sport: row.querySelector(".mp-sport")?.value?.trim(),
         event: row.querySelector(".mp-event")?.value?.trim(),
         game_date: row.querySelector(".mp-date")?.value,
+        game_pk: row.querySelector(".mp-pk").hidden ? null : row.querySelector(".mp-pk").value || null,
         player: row.querySelector(".mp-player")?.value?.trim(),
         market: row.querySelector(".mp-market")?.value?.trim(),
         outcome: row.querySelector(".mp-outcome")?.value,
-        line: Number(row.querySelector(".mp-line")?.value)
+        line: row.querySelector(".mp-line")?.value === "" ? NaN : Number(row.querySelector(".mp-line")?.value)
       };
     });
 
@@ -3487,6 +3461,7 @@ document
             slip_type: slipType,
           platform: slipType === "regular" ? "regular" : platform,
           title,
+          auto_grade: slipType === "prop" && document.getElementById("manualAutoGrade").checked,
           picks
         })
 
@@ -3792,6 +3767,7 @@ async function loadSlipPicks(slipId, bodyEl, slip) {
     // ------------------------------------
 
 bodyEl.innerHTML = `
+  ${slip.btbt_win_return!=null?`<p>Potential return $${trackerEscape(slip.btbt_win_return)} · Saving actual amounts replaces this estimate.</p>`:""}
   <!-- 💰 Slip Stake / Payout -->
   <div class="slip-money">
     <div class="money-field">
@@ -3800,7 +3776,7 @@ bodyEl.innerHTML = `
     </div>
 
     <div class="money-field">
-      <label>Payout ($)</label>
+      <label>Actual payout ($)</label>
       <input type="number" step="0.01" class="slip-payout" placeholder="Optional" />
     </div>
 
@@ -3816,7 +3792,7 @@ bodyEl.innerHTML = `
 
   <!-- ✍️ Manual Entry -->
   <div class="manual-entry-card" data-slip-id="${slipId}">
-    <h4>✍️ Manual Entry</h4>
+    <h4>Pick results / manual correction</h4>
 
     <div class="manual-picks"></div>
 
@@ -3887,7 +3863,7 @@ saveBtn.addEventListener("click", async () => {
     if (!res.ok) throw new Error();
 
     // ✅ Lock UI
-    lockMoneyUI("✅ Saved");
+    lockMoneyUI("✅ Saved");window.dispatchEvent(new Event("ptRefresh"));
 
     // =====================================================
     // 🔄 1️⃣ UPDATE IN-MEMORY SLIP (CRITICAL)
@@ -3909,7 +3885,7 @@ saveBtn.addEventListener("click", async () => {
 
     if (badge) {
       badge.className = "money-badge success";
-      badge.textContent = "💵 $ Added";
+      badge.textContent = stake!=null && payout!=null ? (payout-stake).toLocaleString("en-US",{style:"currency",currency:"USD"}) : "No payout entered";
     }
 
     // =====================================================
@@ -3927,6 +3903,12 @@ editBtn.addEventListener("click", unlockMoneyUI);
 
 
     const cardEl = bodyEl.closest(".slip-card");
+    const confirmWrap=document.createElement("div");
+    confirmWrap.className="tracker-confirm";
+    confirmWrap.innerHTML='<label>Actual platform result<select aria-label="Actual platform result"><option value="">Select result</option><option value="win">Win</option><option value="loss">Loss</option><option value="push">Push / refunded</option></select></label><button type="button" class="tracker-btn secondary">Confirm result</button>';
+    bodyEl.appendChild(confirmWrap);
+    const del=document.createElement("button");del.className="delete-slip-btn";del.dataset.slipId=slipId;del.textContent="Delete slip";bodyEl.appendChild(del);
+    confirmWrap.querySelector("button").addEventListener("click",()=>trackerConfirmResult(slipId,confirmWrap.querySelector("select"),confirmWrap.querySelector("button")));
     const manualCard = bodyEl.querySelector(".manual-entry-card");
     const container = manualCard.querySelector(".manual-picks");
     const statusEl = manualCard.querySelector(".manual-status");
@@ -3944,8 +3926,10 @@ editBtn.addEventListener("click", unlockMoneyUI);
       return `
         <div class="manual-pick-row" data-pick-id="${p.pick_id}">
           <div class="manual-pick-label">
-            ${label}
-            ${p.outcome && p.line !== null ? `(${p.outcome} ${p.line})` : ""}
+            ${trackerEscape(label)}
+            ${p.outcome && p.line !== null ? `(${trackerEscape(p.outcome)} ${trackerEscape(p.line)})` : ""}
+            <div><span class="tracker-leg-badge ${["win","loss","push"].includes(p.result)?p.result:"pending"}">${trackerEscape((p.result||"pending").toUpperCase())}</span>
+            <span class="tracker-leg-badge">${p.source==="btbt_history"?"Historical result":p.manual_override?"Manual":p.result&&p.result!=="pending"?"Recorded result":"Awaiting result"}</span></div>
           </div>
 
           ${
@@ -3954,6 +3938,7 @@ editBtn.addEventListener("click", unlockMoneyUI);
                 <select
                   class="manual-result-select"
                   data-pick-id="${p.pick_id}"
+                  data-original="${trackerEscape(p.result || "")}"
                   disabled
                 >
                   <option value="">Result</option>
@@ -3968,7 +3953,8 @@ editBtn.addEventListener("click", unlockMoneyUI);
                   class="manual-input"
                   data-pick-id="${p.pick_id}"
                   placeholder="Actual value"
-                  value="${p.manual_actual_value ?? p.actual_value ?? ""}"
+                  value="${trackerEscape(p.manual_actual_value ?? p.actual_value ?? "")}"
+                  data-original="${trackerEscape(p.manual_actual_value ?? p.actual_value ?? "")}"
                   disabled
                 />
               `
@@ -4012,7 +3998,7 @@ manualCard.querySelector(".manual-submit-btn")
       const actualInput = row.querySelector(".manual-input");
 
       // Regular bets
-      if (resultSelect && resultSelect.value) {
+      if (resultSelect && resultSelect.value && resultSelect.value !== resultSelect.dataset.original) {
         payload[pickId] = { result: resultSelect.value };
       }
 
@@ -4020,6 +4006,7 @@ manualCard.querySelector(".manual-submit-btn")
       if (
         actualInput &&
         actualInput.value !== "" &&
+        actualInput.value !== actualInput.dataset.original &&
         !Number.isNaN(Number(actualInput.value))
       ) {
         payload[pickId] = { actual_value: Number(actualInput.value) };
@@ -4082,8 +4069,8 @@ manualCard.querySelector(".manual-submit-btn")
           data.slip_result !== "pending";
       }
 
-      // Analytics only (no re-render of slips)
-      await loadAnalyticsSummary();
+      await loadSlipPicks(slipId, bodyEl, slip);
+      window.dispatchEvent(new Event("ptRefresh"));await loadAnalyticsSummary();
 
     } catch (err) {
       console.error("Manual submit failed", err);
@@ -4105,11 +4092,12 @@ manualCard.querySelector(".manual-submit-btn")
 // 🧱 Render Slip Cards (SHARED)
 // =====================================================
 function renderPickTracker(slips) {
+  slips = [...slips].sort((a,b)=>Number(!a.slip_result||a.slip_result==="pending")===Number(!b.slip_result||b.slip_result==="pending") ? String(b.created_at||"").localeCompare(String(a.created_at||"")) : Number(!b.slip_result||b.slip_result==="pending")-Number(!a.slip_result||a.slip_result==="pending"));
   window.loadedSlips = slips;
   const statusEl = document.getElementById("trackerStatus");
   const list = document.getElementById("slipList");
 
-  statusEl.textContent = `Loaded ${slips.length} slips`;
+  statusEl.textContent = `${slips.length} total`;
 
   if (!slips.length) {
     list.innerHTML = `<div class="no-slips">No slips found.</div>`;
@@ -4132,77 +4120,30 @@ function renderPickTracker(slips) {
       const isPending =
         !slip.slip_result || slip.slip_result === "pending";
 
-      const showManualFlag =
-        isPending && slip.manual_required === true;
-
-      const showGradeButton =
-        isPending && !slip.manual_required;
-
-      return `
-        <div
-          class="slip-card"
-          data-slip-id="${slip.slip_id}"
-          data-search="${searchText}"
-          data-completed="${isCompleted}"
-        >
+      const picks=slip.picks||[],sports=[...new Set(picks.map(p=>String(p.sport||"").split("_").pop().toUpperCase()).filter(Boolean))];
+      const dates=[...new Set(picks.map(p=>p.game_date).filter(Boolean))].sort();
+      const games=[...new Set(picks.map(p=>p.event).filter(Boolean))];
+      const title=slip.slip_type==="regular"&&slip.title?slip.title:games.length===1?games[0]:games.length?games.length+" games":slip.title||"Slip";
+      const iso=new Date().toLocaleDateString("sv-SE",{timeZone:"America/Chicago"});
+      const age=dates.length?(Date.parse(iso)-Date.parse(dates.at(-1)))/86400000:null;
+      const manual=slip.slip_type!=="regular"&&sports.length&&sports.every(x=>["NHL"].includes(x));
+      const reason=manual?"Manual result needed":age===null?"Check game date":age<0?"Upcoming":slip.manual_required?"Review results":"Awaiting results";
+      const result=["win","loss","push"].includes(slip.slip_result)?slip.slip_result:"pending";
+      const esc=trackerEscape;
+      return `<div class="slip-card" data-slip-id="${esc(slip.slip_id)}" data-search="${esc(searchText)}" data-completed="${!!isCompleted}">
           <div class="slip-header">
-            <div class="slip-title">
-              ${
-                slip.picks && slip.picks.length
-                  ? buildSlipCardTitleFromPicks(slip.picks)
-                  : slip.title || "Slip"
-              }
-              <span class="pick-count">(${slip.pick_count})</span>
-            </div>
-
-            <div class="slip-meta">
-              <span class="platform ${slip.platform}">
-                ${slip.platform}
-              </span>
-
-              <span class="result ${slip.slip_result || "pending"}">
-                ${(slip.slip_result || "pending").toUpperCase()}
-              </span>
-
-              ${
-                hasMoney
-                  ? `<span class="money-badge success">💵 $ Added</span>`
-                  : `<span class="money-badge warning">⚠️ Needs $ Values</span>`
-              }
-
-              ${
-                isPending
-                  ? `<span class="game-status" id="status-${slip.slip_id}">⏳</span>`
-                  : ``
-              }
-
-              ${
-                showManualFlag
-                  ? `<span class="manual-required">Needs Manual Entry</span>`
-                  : showGradeButton
-                  ? `<button class="grade-btn" data-slip-id="${slip.slip_id}">
-                      Grade
-                    </button>`
-                  : ``
-              }
-
-              <button
-                class="delete-slip-btn"
-                data-slip-id="${slip.slip_id}"
-                title="Delete slip"
-              >
-                🗑
-              </button>
-            </div>
+          <button type="button" class="ptTitle" aria-expanded="false"><strong>${esc(title)}</strong><small>${esc([sports.join(" / "),dates.join(" · "),slip.platform,slip.pick_count+" picks"].filter(Boolean).join("  ·  "))}</small></button>
+          <div class="ptState"><span class="result ${result}">${result}</span><small class="manual-required">${isPending?reason:""}</small></div>
+          <span class="money-badge">${hasMoney?esc((Number(slip.payout)-Number(slip.stake)).toLocaleString("en-US",{style:"currency",currency:"USD"})):slip.btbt_win_return!=null?"If won $"+esc(slip.btbt_win_return):"No payout entered"}</span>
+          ${isPending&&!manual?'<button class="grade-btn" data-slip-id="'+esc(slip.slip_id)+'">Check</button>':'<button class="ptOpen">Details</button>'}
           </div>
-
           <div class="slip-body" style="display:none;"></div>
         </div>
       `;
     })
     .join("");
 
-  loadSlipSearchIndex(slips);
+  loadSlipSearchIndex(slips).then(applySlipSearchFilter);
   applySlipSearchFilter();
 }
 
@@ -4311,6 +4252,7 @@ document.addEventListener("click", async e => {
 
       if (!res.ok) throw new Error();
 
+      window.dispatchEvent(new Event("ptRefresh"));
       // 🔄 HARD refresh state after delete
       window.winBreakdown = null;
       await loadPickTracker();
@@ -4327,6 +4269,14 @@ document.addEventListener("click", async e => {
   /* =========================
      📂 Expand / collapse slip
   ========================= */
+  if (gradeBtn) {
+    const id = gradeBtn.dataset.slipId;
+    const report = await trackerResultsCheck(true, id);
+    if(report && report.graded_picks > 0 && confirm("This slip has "+report.graded_picks+" matching pick(s). Save these grades?")) {
+      await trackerResultsCheck(false, id);
+    } else if(report) alert(trackerCheckStatus.textContent);
+    return;
+  }
   if (header) {
     const card = header.closest(".slip-card");
     if (!card) return;
@@ -4350,6 +4300,7 @@ document.addEventListener("click", async e => {
 
 
     const open = body.style.display === "block";
+    header.querySelector(".ptTitle")?.setAttribute("aria-expanded",String(!open));
     body.style.display = open ? "none" : "block";
 
     if (!open && !body.dataset.loaded) {
@@ -4418,9 +4369,96 @@ document.getElementById("goGameLinesBtn")?.addEventListener("click", () => {
   window.location.href = "game-lines.html";
 });
 
+// R20 — one historical results request, no per-slip polling.
+let trackerBusy = false;
+const trackerCheckStatus = document.getElementById("trackerCheckStatus");
+const trackerAuto = document.getElementById("trackerAutoCheck");
+function trackerEscape(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function trackerHasOpenSlip() {
+  return [...document.querySelectorAll(".slip-body")].some(e => e.style.display==="block");
+}
+async function trackerResultsCheck(preview=true, slipId=null, automatic=false) {
+  if (trackerBusy || (automatic && (document.hidden || trackerHasOpenSlip()))) return;
+  if (!preview && !automatic && trackerHasOpenSlip() &&
+      !confirm("Checking results will reload slip cards. Save any manual edits first. Continue?")) return;
+  trackerBusy=true;
+  document.getElementById("trackerPreviewBtn").disabled=true;
+  document.getElementById("trackerCheckBtn").disabled=true;
+  trackerCheckStatus.textContent=preview?"Previewing historical results…":"Checking historical results…";
+  try {
+    const token=await getAuthToken({silent:true});
+    const res=await fetch(window.API_BASE+"/api/tracker/check-results",{
+      method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+      body:JSON.stringify({preview,slip_id:slipId}),signal:AbortSignal.timeout(18000)
+    });
+    if(!res.ok) throw new Error("Results check unavailable. Confirm R20 SQL and backend are installed, then try again.");
+    const data=await res.json();
+    if(!data.busy && data.revision!=="20.3")throw new Error("Install the R20.3 SQL update first.");
+    if(data.busy){trackerCheckStatus.textContent="A results check is already running.";return;}
+    trackerCheckStatus.textContent=preview
+      ? data.graded_picks+" picks can be graded · "+data.unmatched+" unresolved · no changes saved."
+      : data.graded_picks+" picks graded · "+data.settled_slips+" slips resolved · "+data.unmatched+" unresolved. Saved wagers and potential returns settle with final results.";
+    if(!data.checked)trackerCheckStatus.textContent=slipId?"No eligible picks. Check the date, sport or manual override.":"No eligible pending picks across all dates.";
+    if(slipId && preview && !data.graded_picks && data.unmatched)trackerCheckStatus.textContent="No verified match for "+data.unmatched+" pick(s). Check the date, matchup and final sync. MLB doubleheaders require a game ID. Manual results are available.";
+    if(preview) return data;
+    if(!preview && data.graded_picks){
+      window.dispatchEvent(new Event("ptRefresh"));
+      window.winBreakdown=null;
+      // Do not destroy any editor opened while the request was running.
+      if(!trackerHasOpenSlip()) {
+        await loadSlips();
+      } else {
+        trackerCheckStatus.textContent+=" Close your open slip and reload to see updates.";
+      }
+      await loadAnalyticsSummary();
+    }
+  } catch(err){
+    trackerCheckStatus.textContent=err.name==="TimeoutError"?"Results check timed out. Wait briefly before trying again.":err.message||"Results check failed.";
+  } finally{
+    trackerBusy=false;
+    document.getElementById("trackerPreviewBtn").disabled=false;
+    document.getElementById("trackerCheckBtn").disabled=false;
+  }
+}
+document.getElementById("trackerPreviewBtn").addEventListener("click",()=>trackerResultsCheck(true));
+document.getElementById("trackerCheckBtn").addEventListener("click",()=>{if(confirm("Apply matching grades across all pending slips, including those hidden by filters?")) trackerResultsCheck(false);});
+try {trackerAuto.checked=localStorage.getItem("btbtTrackerAuto203") === "1";} catch {}
+trackerAuto.addEventListener("change",()=>{
+  try {localStorage.setItem("btbtTrackerAuto203",trackerAuto.checked?"1":"0");} catch {}
+  if(trackerAuto.checked) trackerCheckStatus.textContent="Auto-check enabled for the next tracker visit.";
+});
+async function trackerConfirmResult(slipId,select,button){
+  const result=select.value;
+  if(!["win","loss","push"].includes(result)) return;
+  if(!confirm("Confirm the actual platform result as "+result.toUpperCase()+"? Saved wagers and potential returns will settle. Actual payouts take priority."))return;
+  button.disabled=true;
+  try {
+    const token=await getAuthToken({silent:true});
+    const res=await fetch(window.API_BASE+"/api/tracker/"+encodeURIComponent(slipId)+"/confirm-result",{
+      method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+      body:JSON.stringify({result}),signal:AbortSignal.timeout(18000)
+    });
+    if(!res.ok)throw new Error("Unable to save result");
+    const card=button.closest(".slip-card");
+    const pill=card?.querySelector(".result");
+    if(pill){pill.textContent=result.toUpperCase();pill.className="result "+result;}
+    if(card)card.dataset.completed="true";
+    card?.querySelector(".manual-required")?.remove();
+    card?.querySelector(".grade-btn")?.remove();
+    const slip=window.loadedSlips?.find(s=>s.slip_id===slipId);
+    if(slip){slip.slip_result=result;slip.grading_source="manual";slip.manual_required=false;}
+    trackerCheckStatus.textContent="Platform result saved. Check the calendar and adjust any partial payout manually.";
+    window.dispatchEvent(new Event("ptRefresh"));await loadAnalyticsSummary();
+  }catch(e){alert(e.message||"Failed to save result");}
+  finally{button.disabled=false;}
+}
+
 (async () => {
   await initAuthToken();
 
+  if(!window.authToken) {document.getElementById("trackerStatus").textContent="Sign in on the home page to view your picks."; return;}
   // Load analytics WITHOUT blocking slips
   loadAnalyticsSummary().catch(err =>
     console.warn("Analytics failed (non-blocking):", err)
@@ -4428,6 +4466,7 @@ document.getElementById("goGameLinesBtn")?.addEventListener("click", () => {
 
   // Always load slips
   await loadPickTracker();
+  if(trackerAuto.checked) trackerResultsCheck(false,null,true);
 })();
 
 
@@ -4466,7 +4505,7 @@ document.getElementById("goGameLinesBtn")?.addEventListener("click", () => {
     Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
   const today = new Date();
-  const localDate = today.toLocaleDateString("en-CA");
+  const localDate = [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
   let calendarData = null;
   let selectedDate = localDate;
 
@@ -4695,29 +4734,31 @@ document.getElementById("goGameLinesBtn")?.addEventListener("click", () => {
     });
   });
 
-  function openModal() {
-    modal?.classList.remove("hidden");
-    modal?.setAttribute("aria-hidden", "false");
-    document.body.classList.add("bankroll-modal-open");
-    switchTab("calendar");
-    loadMonth();
+  let ptLine, monthRequest=0;
+  function drawProfit(data){
+    const {year,month}=getMonthParts();
+    const end=Math.min(new Date(year,month,0).getDate(),year===today.getFullYear() && month===today.getMonth()+1?today.getDate():31);
+    const prefix=year+"-"+String(month).padStart(2,"0")+"-";
+    const labels=[],values=[];
+    let cents=0, recorded=false;
+    for(let i=1;i<=end;i++){
+      const d=data.days?.[prefix+String(i).padStart(2,"0")];
+      const net=getDayNet(d);
+      if(net || d?.amount_wagered || d?.detailed_count || d?.entries?.some(e=>e.entry_type==="betting_result")) recorded=true;
+      cents+=Math.round(net*100); labels.push(i); values.push(cents/100);
+    }
+    document.getElementById("ptPeriod").textContent=monthTitle.textContent;
+    ptLine?.destroy(); ptLine=null;
+    const canvas=document.getElementById("ptCurve"), msg=document.getElementById("ptEmpty");
+    canvas.hidden=!recorded || typeof Chart==="undefined";
+    msg.textContent=!recorded?"No recorded betting results this month.":canvas.hidden?"Chart unavailable. See daily results in the calendar.":"";
+    if(canvas.hidden)return;
+    const color=cents<0?"#b73a50":"#008469";
+    ptLine=new Chart(canvas,{type:"line",data:{labels,datasets:[{data:values,label:"Profit",pointRadius:0,pointHoverRadius:4,borderWidth:2.5,borderColor:color,backgroundColor:color+"16",fill:true}]},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{intersect:false,mode:"index"},plugins:{legend:{display:false},datalabels:{display:false},tooltip:{callbacks:{title:items=>"Day "+items[0].label,label:item=>signedMoney(item.parsed.y)}}},scales:{x:{grid:{display:false},ticks:{maxTicksLimit:6}},y:{beginAtZero:true,ticks:{maxTicksLimit:5,callback:v=>"$"+v}}}}});
   }
-
-  function closeModal() {
-    modal?.classList.add("hidden");
-    modal?.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("bankroll-modal-open");
-  }
-
-  openBtn?.addEventListener("click", openModal);
-  closeBtn?.addEventListener("click", closeModal);
-  modal?.addEventListener("click", event => {
-    if (event.target === modal) closeModal();
-  });
-  document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && !modal?.classList.contains("hidden")) closeModal();
-  });
-
+  window.addEventListener("ptRefresh",()=>loadMonth());
+  window.addEventListener("storage",e=>{if(e.key==="bt203Refresh"){loadMonth();loadAnalyticsSummary();if(!trackerHasOpenSlip())loadSlips();}});
+  window.addEventListener("DOMContentLoaded",async()=>{if(await getAuthToken({silent:true}).catch(()=>null))loadMonth();});
   function setStatus(message, type = "") {
     formStatus.textContent = message;
     formStatus.className = `bankroll-status ${type}`.trim();
@@ -4833,7 +4874,8 @@ document.getElementById("goGameLinesBtn")?.addEventListener("click", () => {
       const entryCount = getEntryCount(dayData);
       const state = net > 0 ? "positive" : net < 0 ? "negative" : "neutral";
       const selected = dateKey === selectedDate ? "selected" : "";
-      const amountText = net === 0 ? "" : signedMoney(net);
+      const amountText = net === 0 ? (entryCount?"$0":"") : signedMoney(net);
+      const compact= Math.abs(net)>=1000 ? (net<0?"−":"+")+(Math.abs(net)/1000).toFixed(1)+"k" : net ? (net<0?"−":"+")+Math.abs(net).toFixed(Math.abs(net)<1?2:0) : amountText;
 
       cells.push(`
         <button
@@ -4843,7 +4885,7 @@ document.getElementById("goGameLinesBtn")?.addEventListener("click", () => {
           aria-label="${dateKey}${amountText ? ` ${amountText}` : ""}"
         >
           <span class="day-number">${dayNumber}</span>
-          <span class="day-amount">${amountText}</span>
+          <span class="day-amount"><span class="ptFull">${amountText}</span><span class="ptSmall">${compact}</span></span>
           <span class="day-count">${entryCount ? `${entryCount} ${entryCount === 1 ? "entry" : "entries"}` : ""}</span>
         </button>
       `);
@@ -4877,7 +4919,7 @@ document.getElementById("goGameLinesBtn")?.addEventListener("click", () => {
     );
 
     selectedDaySummary.textContent =
-      `${signedMoney(net)} net · ${entries.length} ${entries.length === 1 ? "manual entry" : "manual entries"}`;
+      `${signedMoney(net)} net · ${entries.length} ${entries.length === 1 ? "entry" : "entries"}`;
 
     selectedDayCard.classList.remove("hidden");
 
@@ -4972,6 +5014,10 @@ document.getElementById("goGameLinesBtn")?.addEventListener("click", () => {
   });
 
   async function loadMonth() {
+    const seq=++monthRequest;
+    selectedDayCard.classList.add("hidden"); dayEntriesList.innerHTML="";
+    ptLine?.destroy();ptLine=null; document.getElementById("ptPeriod").textContent="";document.getElementById("ptEmpty").textContent="";
+    modal.querySelectorAll(".bankroll-stat strong,#bankrollOverallRoiSub").forEach(e=>e.textContent="—");
     const { year, month } = getMonthParts();
     calendarGrid.innerHTML =
       '<div class="bankroll-calendar-loading">Loading calendar…</div>';
@@ -4988,13 +5034,14 @@ document.getElementById("goGameLinesBtn")?.addEventListener("click", () => {
         authFetch(
           `${window.API_BASE}/api/bankroll/overall` +
           `?timezone=${encodedTimeZone}`
-        )
+        ).catch(()=>null)
       ]);
 
+      if(seq!==monthRequest)return;
       calendarData = monthData;
       updateSummary(calendarData, overallData);
       renderCalendar(calendarData);
-
+      try{drawProfit(calendarData)}catch(e){console.warn(e)}
       if (calendarData.days?.[selectedDate]) {
         renderSelectedDay(selectedDate);
       } else {
@@ -5002,6 +5049,7 @@ document.getElementById("goGameLinesBtn")?.addEventListener("click", () => {
         dayEntriesList.innerHTML = "";
       }
     } catch (error) {
+      if(seq!==monthRequest)return;
       console.error("Bankroll calendar load failed:", error);
       calendarGrid.innerHTML =
         `<div class="bankroll-calendar-loading">Could not load calendar: ${error.message}</div>`;
@@ -5075,7 +5123,7 @@ document.getElementById("goGameLinesBtn")?.addEventListener("click", () => {
           payload.net_amount = Number(netRaw);
         } else {
           setStatus(
-            "Enter both Amount Wagered and Amount Returned, or enter Net Amount only.",
+            "Enter both Amount wagered and Amount Returned, or enter Net Amount only.",
             "error"
           );
           return;
@@ -5212,6 +5260,161 @@ document.getElementById("goGameLinesBtn")?.addEventListener("click", () => {
 })();
 </script>
 
-</body>
+<style>
+/* R20 tracker layout, scoped to this standalone page */
+body.btbt-tracker {background:#f3f6fb;color:#14233b;max-width:1320px;margin:0 auto;padding:24px clamp(12px,3vw,32px) 40px;box-sizing:border-box;overflow-x:hidden;}
+.btbt-tracker h1{font-size:clamp(26px,4vw,36px);letter-spacing:-.04em;margin:0 0 8px;color:#14233b;text-align:left}
+.btbt-tracker #trackerStatus{color:#52627a;text-align:left;margin:4px 0 14px;font-size:13px}
+.btbt-tracker .tracker-button-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-start;margin:0 0 16px}
+.btbt-tracker .tracker-btn,.btbt-tracker .grade-btn{border-radius:9px;min-height:42px;padding:9px 12px;line-height:1.2;white-space:normal;font-size:14px}
+.btbt-tracker #openManualSlipBtn,.btbt-tracker #trackerCheckBtn{background:#234cb5;color:white;border:1px solid #234cb5}
+.btbt-tracker #openBankrollTrackerBtn{background:#142b51;color:white}
+.btbt-tracker .tracker-auto-panel{background:white;border:1px solid #dbe3ef;border-radius:14px;padding:16px;margin:0 0 16px;display:grid;gap:9px;box-shadow:0 3px 12px #102b5010}
+.btbt-tracker .tracker-auto-panel h2{font-size:17px;margin:0;color:#162c52}
+.btbt-tracker .tracker-auto-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btbt-tracker .tracker-auto-label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;min-height:38px}
+.btbt-tracker #trackerCheckStatus{margin:0;font-size:13px;color:#455b73;overflow-wrap:anywhere}
+.btbt-tracker .tracker-filters,.btbt-tracker #analyticsSummary{background:white;border:1px solid #dbe3ef;border-radius:14px;padding:14px;max-width:100%;box-sizing:border-box;box-shadow:0 3px 12px #102b5010}
+.btbt-tracker .tracker-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.btbt-tracker .filter-group{min-width:130px;flex:1}
+.btbt-tracker .filter-group input,.btbt-tracker .filter-group select,.btbt-tracker .slip-search-bar input[type=text]{width:100%;min-width:0;box-sizing:border-box;min-height:42px;font-size:14px}
+.btbt-tracker .slip-search-bar{flex:1 1 100%;display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.btbt-tracker .slip-search-bar input[type=text]{flex:1 1 220px}
+.btbt-tracker .slip-search-bar label{flex:0 0 auto}
+.btbt-tracker #analyticsSummary .analytics-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.btbt-tracker #analyticsSummary .stat{min-width:0;padding:12px;border-radius:9px;background:#f4f7fc}
+.btbt-tracker #analyticsSummary .stat-value{font-size:clamp(19px,3vw,27px)}
+.btbt-tracker #slipList{display:grid;gap:10px;margin-top:12px;max-width:100%}
+.btbt-tracker .slip-card{background:white;border:1px solid #dbe3ef;border-radius:12px;overflow:hidden;box-shadow:0 2px 9px #102b500b;max-width:100%;min-width:0}
+.btbt-tracker .slip-header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:13px;cursor:pointer;background:white;color:#14233b}
+.btbt-tracker .slip-title{font-size:15px;font-weight:700;line-height:1.45;overflow-wrap:anywhere;min-width:0;flex:1 1 270px}
+.btbt-tracker .slip-meta{display:flex;flex-wrap:wrap;gap:7px;align-items:center;min-width:0}
+.btbt-tracker .slip-meta span,.btbt-tracker .tracker-leg-badge{white-space:normal;border-radius:8px;font-size:12px;padding:6px 8px}
+.btbt-tracker .slip-body{padding:12px;max-width:100%;box-sizing:border-box}
+.btbt-tracker .slip-money,.btbt-tracker .manual-actions,.btbt-tracker .tracker-confirm{display:flex;flex-wrap:wrap;gap:9px;align-items:end}
+.btbt-tracker .money-field{flex:1 1 130px;min-width:0}
+.btbt-tracker .money-field input{width:100%;box-sizing:border-box}
+.btbt-tracker .manual-pick-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,140px);align-items:center;gap:9px;padding:10px 0;border-bottom:1px solid #e4e9f1}
+.btbt-tracker .manual-pick-label{min-width:0;overflow-wrap:anywhere}
+.btbt-tracker .manual-pick-row input,.btbt-tracker .manual-pick-row select{width:100%;min-width:0;box-sizing:border-box}
+.btbt-tracker .tracker-leg-badge{display:inline-block;background:#e5ebf5;color:#34455d;margin:4px 4px 0 0;font-weight:700}
+.btbt-tracker .tracker-leg-badge.win{background:#d8f3e7;color:#075a45}
+.btbt-tracker .tracker-leg-badge.loss{background:#fee3e4;color:#8f272b}
+.btbt-tracker .tracker-leg-badge.push{background:#fff0cc;color:#784f05}
+.btbt-tracker .tracker-confirm{padding:12px 0;border-top:1px solid #e4e9f1;margin-top:12px}
+.btbt-tracker .tracker-confirm label{flex:1 1 160px}
+.btbt-tracker .tracker-confirm select{display:block;min-height:42px;width:100%}
+.btbt-tracker .manual-pick-row-builder{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 0}
+.btbt-tracker .manual-pick-row-builder input,.btbt-tracker .manual-pick-row-builder select{width:100%;min-width:0;box-sizing:border-box}
+.btbt-tracker .bankroll-calendar-grid,.btbt-tracker .bankroll-weekdays{grid-template-columns:repeat(7,minmax(0,1fr))}
+.btbt-tracker .bankroll-calendar-day{min-width:0;overflow:hidden}
+.btbt-tracker button:focus-visible,.btbt-tracker input:focus-visible,.btbt-tracker select:focus-visible{outline:2px solid #244fba;outline-offset:2px}
+@media(max-width:640px){
+ .btbt-tracker{padding:12px 10px 28px!important}
+ .btbt-tracker .tracker-button-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .btbt-tracker .tracker-button-row>.tracker-btn{width:100%;min-width:0;min-height:44px;margin:0}
+ .btbt-tracker .tracker-auto-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .btbt-tracker .tracker-auto-label{grid-column:1/-1}
+ .btbt-tracker .tracker-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:10px}
+ .btbt-tracker .filter-group{min-width:0}
+ .btbt-tracker .slip-search-bar,.btbt-tracker #applyFiltersBtn{grid-column:1/-1}
+ .btbt-tracker #analyticsSummary .analytics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .btbt-tracker #analyticsSummary .stat{padding:9px}
+ .btbt-tracker .slip-title{flex-basis:100%;font-size:14px}
+ .btbt-tracker .slip-meta{flex:1 1 100%}
+ .btbt-tracker .slip-meta button{min-height:42px}
+ .btbt-tracker .manual-pick-row-builder{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .btbt-tracker .manual-pick-row-builder .mp-event,.btbt-tracker .manual-pick-row-builder .rb-event{grid-column:1/-1}
+ .btbt-tracker .import-modal-content,.btbt-tracker .analytics-modal-content{width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;max-height:92dvh;overflow:auto;box-sizing:border-box}
+ .btbt-tracker .bankroll-calendar-grid{gap:3px}
+ .btbt-tracker .bankroll-calendar-day,.btbt-tracker .bankroll-calendar-blank{min-height:54px;padding:4px 1px}
+ .btbt-tracker .bankroll-calendar-day .day-amount{font-size:clamp(9px,2.4vw,12px);white-space:normal;overflow-wrap:anywhere}
+ .btbt-tracker .bankroll-calendar-day .day-count{display:none}
+ .btbt-tracker input:not([type=checkbox]),.btbt-tracker select{font-size:16px!important;min-height:42px}
+}
+
+</style>
+<style>body.btbt-tracker{font:15px/1.45 system-ui,sans-serif;background:#f2f5fa;color:#122344;max-width:1260px;padding-top:0!important;font-variant-numeric:tabular-nums}
+#ptTop *,#ptHistory *,#bankrollTrackerModal *,#slipList *{box-sizing:border-box;min-width:0}
+#ptTop nav,.ptHeading,#ptHistory .tracker-auto-actions,#ptHistory .ptSearch{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#ptTop nav{background:#112343;padding:13px 20px;border-radius:0 0 14px 14px}
+#ptTop a{color:white;text-decoration:none;font-size:19px;font-weight:800;letter-spacing:-.6px;margin-right:auto}
+#ptTop b{color:#90baff}
+#ptTop button,#ptHistory button,#ptHistory summary,#slipList .slip-header button{font:600 14px system-ui;border-radius:9px;cursor:pointer;padding:10px 14px;border:1px solid #cfdaeb;background:white;color:#244680;margin:0;box-shadow:none;min-height:42px;white-space:normal;text-transform:none;letter-spacing:normal}
+#ptTop nav button{background:none;border:0;color:#edf4ff;padding:6px}
+.ptHeading{margin:18px 0}
+.ptHeading h1,.ptHeading h2{color:#142746;margin:0;text-align:left;letter-spacing:-.7px}
+#ptTop h1{margin-right:auto;font-size:28px}
+#ptTop #openManualSlipBtn,#ptHistory #trackerCheckBtn,#ptHistory #applyFiltersBtn{color:white;background:#234fb9;border-color:#234fb9}
+#bankrollTrackerModal .bankroll-panel{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;box-shadow:none;padding:0;border:none;background:none;overflow:visible}
+#bankrollTrackerModal .bankroll-tabs{grid-column:1/-1;background:none;border:none;padding:0;margin:0;justify-content:start}
+#bankrollTrackerModal .bankroll-tab{flex:none;background:white;color:#204584!important;border:1px solid #d4deed;min-height:42px}
+#bankrollTrackerModal .bankroll-tab.active{background:#172d54;color:white!important}
+#bankrollTrackerModal .bankroll-tab-panel{grid-column:1;grid-row:2}
+#bankrollTrackerModal .bankroll-summary-grid{grid-column:2;grid-row:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-self:start;margin:0;gap:0;background:white;border:1px solid #dbe4ef;border-radius:15px;overflow:hidden}
+#bankrollTrackerModal .bankroll-stat{border:0;border-top:1px solid #e2e9f3;background:white;border-radius:0;padding:13px;overflow-wrap:anywhere}
+#bankrollTrackerModal .bankroll-stat:last-child{grid-column:1/-1}
+#bankrollTrackerModal .bankroll-stat strong,#bankrollTrackerModal .bankroll-stat span,#bankrollTrackerModal .bankroll-stat small,#bankrollTrackerModal #bankrollOverallRoiSub{color:#455b79!important;text-shadow:none!important;font-size:13px;display:block}
+#bankrollTrackerModal .bankroll-stat strong{color:#132a4c!important;font-size:21px;margin:4px 0}
+#ptChart{grid-column:1/-1;padding:16px;color:#112647}
+.ptChartTitle{font-weight:750;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center}
+#ptPeriod{font-size:13px;color:#506782}
+.ptPlot{height:154px;margin-top:10px;position:relative}
+#ptEmpty{color:#48607e;margin:0;font-size:14px}
+#bankrollTrackerModal .bankroll-calendar-card{background:#112444;border:none;padding:16px;border-radius:15px;margin:0}
+#bankrollTrackerModal .bankroll-calendar-toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+#bankrollTrackerModal .bankroll-month-title-wrap h3{font-size:19px;margin:0}
+#bankrollTrackerModal #bankrollMonthPicker{color-scheme:dark;background:#132a4d;max-width:180px;font-size:13px!important;min-height:28px;padding:0}
+#bankrollTrackerModal .bankroll-weekdays,#bankrollTrackerModal .bankroll-calendar-grid{gap:5px;grid-template-columns:repeat(7,minmax(0,1fr))}
+#bankrollTrackerModal .bankroll-weekdays span{padding:0;font-size:12px}
+#bankrollTrackerModal .bankroll-calendar-day,#bankrollTrackerModal .bankroll-calendar-blank{min-height:54px;padding:5px;border:0;border-radius:7px;box-shadow:none}
+#bankrollTrackerModal .bankroll-calendar-day{background:#223b60;align-items:center;justify-content:center;gap:2px}
+#bankrollTrackerModal .bankroll-calendar-day.positive{background:#086556}
+#bankrollTrackerModal .bankroll-calendar-day.negative{background:#92384d}
+#bankrollTrackerModal .bankroll-calendar-day.selected{outline:2px solid #a7cdff}
+#bankrollTrackerModal .day-number{font-size:13px}
+#bankrollTrackerModal .day-amount,#bankrollTrackerModal .day-amount span{font-size:12px;color:white!important;overflow-wrap:anywhere}
+#bankrollTrackerModal .day-count,.ptSmall{display:none}
+#bankrollTrackerModal .bankroll-calendar-legend{margin-top:12px;gap:12px;font-size:12px}
+#bankrollTrackerModal .bankroll-entry-card{background:#112444}
+#bankrollTrackerModal .bankroll-calendar-loading{grid-column:1/-1}
+#ptHistory{margin:20px 0 12px;padding:16px;background:white;border:1px solid #dbe4ef;border-radius:14px}
+#ptHistory .ptHeading{margin:0 0 14px}
+#ptHistory #trackerStatus{margin:0 auto 0 0}
+#ptHistory summary{list-style:none}
+#ptHistory details summary:after{content:" ⌄"}
+#ptHistory details[open] summary:after{content:" ⌃"}
+#ptExcel{position:relative}
+#ptExcel>div{position:absolute;right:0;width:190px;padding:8px;box-shadow:0 6px 25px #172e5530;z-index:4;background:white;border-radius:12px}
+#ptExcel button{width:100%;text-align:left;border:none}
+#ptHistory .slip-search-bar{margin:0;flex:1;gap:12px}
+#ptHistory .slip-search-bar label,#ptHistory .tracker-auto-label,#ptHistory .filter-group label{color:#283d5c!important;font-size:14px;opacity:1}
+#ptHistory input:not([type=checkbox]),#ptHistory select{background:#f6f8fc!important;color:#172b49!important;border:1px solid #cbd6e6!important;border-radius:8px;padding:10px;color-scheme:light}
+#ptHistory input::placeholder{color:#536581!important}
+#ptHistory .calendar-icon{display:none}
+#ptHistory input[type=checkbox]{width:17px;height:17px;accent-color:#2352b9}
+#ptHistory #ptRange[open]{flex-basis:100%}
+#ptHistory #ptRange summary{width:fit-content}
+#ptHistory .tracker-filters,#ptHistory #analyticsSummary,#ptHistory .tracker-auto-panel{box-shadow:none;background:none;border:0;margin:12px 0 0;padding:0}
+#ptHistory #analyticsSummary .analytics-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+#ptHistory #analyticsSummary .stat{background:#eef3fa;text-align:left;border:0;box-shadow:none;padding:12px;overflow-wrap:anywhere}
+#ptHistory #analyticsSummary .stat *{color:#152d50!important;opacity:1!important;text-shadow:none!important}
+#ptHistory #analyticsSummary .stat-label{font:600 12px system-ui;color:#475b79!important}
+#ptHistory #analyticsSummary .stat-sub{font-size:13px;margin-top:4px}
+#ptHistory #analyticsSummary .pending-text{color:#85500b!important;font-weight:600}
+#slipList .slip-header{display:grid;grid-template-columns:minmax(0,1fr) 180px 135px 86px;padding:14px;align-items:center;gap:12px;border:0}
+#slipList .slip-header .ptTitle{background:transparent;text-align:left;padding:0;border:0;overflow-wrap:anywhere;color:#132745;font-size:16px}
+#slipList .slip-header small{display:block;font:500 13px system-ui;color:#526682;background:none;padding:0;margin-top:5px;text-transform:none;letter-spacing:0}
+#slipList .slip-header .result{background:#fff2d8;color:#804808;border-radius:6px;font-weight:650;font-size:13px;padding:4px 8px;text-transform:capitalize}
+#slipList .result.win{background:#d6f6eb;color:#12614b}
+#slipList .result.loss{background:#ffe3e6;color:#902e3c}
+#slipList .slip-header .money-badge{color:#516480;background:none;font-size:13px;font-weight:550;padding:0;text-transform:none}
+#slipList .slip-body,#slipList .manual-entry-card,#slipList .slip-money,#slipList .manual-pick-row{background:white;color:#172d4e}
+#slipList :is(.manual-pick-label,.money-field label,.manual-status,.money-status,h4,.tracker-confirm label){color:#1b355c!important}
+#slipList input,#slipList select{color:#172c4c!important;background:#f5f8fd!important;border:1px solid #cdd9ea}
+#slipList .delete-slip-btn{position:static;color:#9c2c41;background:white;border:1px solid #e5bfcb;padding:10px;border-radius:8px}
+@media(max-width:960px){#ptHistory #analyticsSummary .analytics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}#bankrollTrackerModal .ptFull{display:none}#bankrollTrackerModal .ptSmall{display:inline}}
+@media(max-width:800px){#bankrollTrackerModal .bankroll-panel{display:flex;flex-direction:column;gap:10px}#bankrollTrackerModal .bankroll-summary-grid{order:3;width:100%}#slipList .slip-header{grid-template-columns:minmax(0,1fr) auto;gap:8px}#slipList .slip-header .ptTitle{grid-column:1/-1}#slipList .slip-header .money-badge{display:none}#ptTop nav{padding:8px 12px}#ptTop nav a{width:100%}#ptTop nav button{min-height:34px;padding:2px}#ptHistory{padding:10px}#ptHistory .ptHeading{gap:6px}#ptHistory .ptHeading button,#ptHistory summary{padding:9px}#ptHistory .slip-search-bar{flex-basis:100%}#ptHistory .ptSearch{gap:6px}#ptHistory .tracker-auto-actions{display:flex;gap:7px}#ptHistory .tracker-auto-label{width:100%}#ptHistory #analyticsSummary .analytics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#ptTop h1{font-size:24px}#bankrollTrackerModal .bankroll-calendar-card{padding:10px}#bankrollTrackerModal .bankroll-calendar-day,#bankrollTrackerModal .bankroll-calendar-blank{min-height:48px;padding:1px}#bankrollTrackerModal .day-amount span{font-size:10px}#bankrollTrackerModal .bankroll-calendar-legend{flex-wrap:wrap}#ptTop .ptHeading{gap:6px}}
+</style></body>
 </html>
 

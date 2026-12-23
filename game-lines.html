@@ -3,10 +3,11 @@
 
 <head>
   <meta charset="UTF-8">
-  <title>Game Lines EV</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game Lines EV</title>
 
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="game-lines-premium.css">
+  <link rel="stylesheet" href="game-lines-premium.css?v=18">
 
   <!-- 🌐 API BASE -->
   <script>
@@ -2610,7 +2611,7 @@ tbody
 </head>
 
 
-<body class="btbt-terminal">
+<body id="glApp" class="btbt-terminal">
 
 
 <!-- ===================================================== -->
@@ -2641,29 +2642,40 @@ tbody
 <!-- PAGE CONTENT -->
 <!-- ===================================================== -->
 
-<div class="tracker-button-row">
+<header class="glHead">
+ <a href="index.html" class="glBrand">Ben There <span>Bet That!</span></a>
+ <nav aria-label="Workspace"><a href="index.html">Player Props</a><a href="pick-tracker.html">Pick Tracker</a><button id="gameLinesMarchMadnessBtn">March Madness</button></nav>
+</header>
+<main id="slate">
+ <div class="glTitle"><h1>Game Lines <span>EV</span></h1><span id="gameLinesTimestamp"></span></div>
+ <section class="glBar" aria-label="Slate controls">
+  <fieldset id="glScope">
+   <label>Sport<select id="sportSelect"><option value="basketball_ncaab">College Basketball</option>
+    <option value="americanfootball_ncaaf">College Football EV</option>
+    <option value="baseball_mlb">MLB Game Picks</option>
+  </select></label>
+   <label>Date · Central<input type="date" id="gameLinesDate"></label>
+   <button id="loadGameLinesBtn">Refresh lines</button><button hidden id="refreshGameLinesBtn">Refresh</button>
+  </fieldset>
+  <div class="glSearch"><input id="gameSearchInput" aria-label="Search teams" type="search" placeholder="Find a team"><button id="gameLinesPositiveEvOnly" aria-pressed="false">Spread leans</button></div>
+ </section>
+ <div id="glStatus" role="status"></div>
+ <div class="glRow">
+  <div class="glTabs" role="group" aria-label="Results layout"><button id="quickPicksViewBtn">Quick Picks</button><button id="tableViewBtn">Full table</button></div>
+  <details class="glFold"><summary>Filters &amp; tools</summary>
+   <div class="btbt-spread-cap" id="gameLinesSpreadCapControl" role="group" aria-labelledby="gameLinesSpreadCapLabel">
+    <div class="btbt-spread-cap-heading">
+      <label for="gameLinesSpreadCap" id="gameLinesSpreadCapLabel">Max Vegas spread</label>
+      <output id="gameLinesSpreadCapValue" for="gameLinesSpreadCap">No cap</output>
+    </div>
+    <input type="range" id="gameLinesSpreadCap" min="5" max="50" step="1" value="50"
+      aria-describedby="gameLinesSpreadCapHelp" />
+    <small id="gameLinesSpreadCapHelp">Exclude spreads above ± limit · 50 = No cap</small>
+  </div>
 
-  <button onclick="window.location.href='index.html'">
-    🏠 Back to Home
-  </button>
-
-  <button onclick="window.location.href='pick-tracker.html'">
-    📊 Pick Tracker
-  </button>
-
-  <!-- 🔥 NEW BUTTON -->
- <button id="gameLinesMarchMadnessBtn">
-  🏀 March Madness
-</button>
   
-  <button id="exportGameLinesCsv">Export CSV</button>
-
-</div>
-
-
-
-<!-- Sportsbook Filter Actions -->
-<div id="bookFilterActions"
+   <h3>Sportsbook columns in the full table</h3>
+   <div id="bookFilterActions"
      style="margin:12px 0 6px; display:flex; gap:8px; flex-wrap:wrap;">
   <button id="popularBooksBtn" class="tracker-btn">⭐ Popular Books</button>
   <button id="selectAllBooksBtn" class="tracker-btn">Select All</button>
@@ -2677,9 +2689,9 @@ tbody
 
 
 
-<!-- Controls -->
 
-<div id="oddsConverterCard" class="odds-converter-card">
+   <div class="glActions"><button id="exportGameLinesCsv">Export CSV</button><button id="toggleModelDebug">Model detail</button></div>
+   <details><summary>Odds converter</summary><div id="oddsConverterCard" class="odds-converter-card">
   <div class="odds-converter-heading">
     <div>
       <div class="converter-title-row">
@@ -2720,69 +2732,8 @@ tbody
   </div>
 </div>
 
-<div class="game-lines-controls">
-
-  <label for="sportSelect">Sport:</label>
-
-  <select id="sportSelect" style="padding:6px;">
-    <option value="basketball_ncaab">College Basketball</option>
-    <option value="americanfootball_ncaaf">College Football EV</option>
-    <option value="baseball_mlb">MLB Game Picks</option>
-  </select>
-
-  <label>Select Date:</label>
-
-  <input type="date" id="gameLinesDate">
-
-
-  <button id="loadGameLinesBtn" class="tracker-btn primary">
-    Load Games
-  </button>
-
-
-  <button id="refreshGameLinesBtn" class="tracker-btn">
-    🔄 Refresh
-  </button>
-
-
-  <input
-    type="text"
-    id="gameSearchInput"
-    placeholder="Search team (ex: Duke, Kansas, Lakers...)"
-    style="padding:6px; width:250px;"
-  >
-
-
-  <!-- Spread cap filters the displayed slate only; it never alters model calculations. -->
-  <div class="btbt-spread-cap" id="gameLinesSpreadCapControl" role="group" aria-labelledby="gameLinesSpreadCapLabel">
-    <div class="btbt-spread-cap-heading">
-      <label for="gameLinesSpreadCap" id="gameLinesSpreadCapLabel">Max Vegas spread</label>
-      <output id="gameLinesSpreadCapValue" for="gameLinesSpreadCap">No cap</output>
-    </div>
-    <input type="range" id="gameLinesSpreadCap" min="5" max="50" step="1" value="50"
-      aria-describedby="gameLinesSpreadCapHelp" />
-    <small id="gameLinesSpreadCapHelp">Exclude spreads above ± limit · 50 = No cap</small>
-  </div>
-
-  <button type="button" id="gameLinesPositiveEvOnly" class="btbt-ev-filter" aria-pressed="false" title="For NCAAB: show legacy spread leans. For MLB/NCAAF: show positive estimated EV.">+EV Only</button>
-
-  <button
-    id="toggleModelDebug"
-    class="debug-toggle"
-    style="padding:6px 10px;"
-  >
-    🧠 Ben's Model Detail
-  </button>
-
-
-  <div id="gameLinesTimestamp"
-       style="font-size:13px; color:#666; font-style:italic;">
-  </div>
-
-</div>
-
-
-<div id="gameLinesModeNote"
+</details>
+   <details><summary>Model notes &amp; slate stats</summary><div id="gameLinesModeNote"
      style="margin:8px 0; font-size:13px; color:#475569;">
 </div>
 <!-- ===================================================== -->
@@ -2858,10 +2809,13 @@ tbody
 
 </div>
 <!-- ===================================================== -->
-<!-- 📈 MARKET EV VIEW TABS -->
+<!-- 📈 MARKET EV VIEW OPTIONS -->
 <!-- ===================================================== -->
 
-<div id="mlbViewTabs"
+</details>
+  </details>
+ </div>
+ <div id="glMarket"><div id="mlbViewTabs"
      style="display:none; margin:10px 0; gap:8px; flex-wrap:wrap;">
 
   <button
@@ -2898,51 +2852,9 @@ tbody
 </div>
 
 
-<!-- ===================================================== -->
-<!-- 📱 MAIN TABLE / CARD VIEW TOGGLE -->
-<!-- ===================================================== -->
-
-<div class="view-toggle">
-
-  <button
-    id="tableViewBtn"
-    type="button"
-    aria-pressed="true"
-    class="toggle-btn active"
-  >
-    📊 Table
-  </button>
-
-  <button
-    id="cardViewBtn"
-    type="button"
-    aria-pressed="false"
-    class="toggle-btn"
-  >
-    📱 Card
-  </button>
-
-  <button
-    id="quickPicksViewBtn"
-    type="button"
-    aria-pressed="false"
-    class="toggle-btn"
-    title="One-line picks, model projection and Vegas comparison"
-  >
-    ⚡ Quick Picks
-  </button>
-
 </div>
-
-
-<!-- ===================================================== -->
-<!-- 📊 GAME LINES RESULTS -->
-<!-- ===================================================== -->
-
-<section id="ncaabForecastBoard" class="ncaab-forecast-board" hidden aria-live="polite"></section>
-
-<section id="gameLinesQuickPicks" class="btbt-quick-picks" hidden aria-live="polite"></section>
-
+ <section id="ncaabForecastBoard" class="ncaab-forecast-board" hidden aria-live="polite"></section>
+ <section id="gameLinesQuickPicks" hidden aria-live="polite"></section>
 <div id="gameLinesResults">
   Loading game line edges...
 </div>
@@ -2956,6 +2868,7 @@ tbody
   id="gameLinesCardView"
   class="card-view">
 </div>
+</main>
 
 
 <!-- ===================================================== -->
@@ -3034,8 +2947,8 @@ tbody
 
 <!-- Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="script.js"></script>
-<script src="game-lines.js"></script>
+
+<script src="game-lines.js?v=18"></script>
 
 
 </body>

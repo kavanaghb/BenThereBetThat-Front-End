@@ -2234,3 +2234,110 @@ body.btbt-terminal .btbt-spread-cap small {
   body.btbt-terminal .btbt-spread-cap-heading label {font-size: 12px !important;}
   body.btbt-terminal .btbt-spread-cap output {font-size: 12px;}
 }
+
+/* R16 · mobile game board */
+#glApp{padding:0 0 60px!important;background:#f2f5fb!important;color:#102443!important;font:15px/1.45 system-ui,sans-serif;text-align:left}
+#glApp *{box-sizing:border-box}
+#glApp [hidden],#glApp #gameLinesResults.btbt-hidden-panel{display:none!important}
+#glApp .glHead,#glApp .glHead nav,#glApp .glTitle,#glApp .glBar,#glApp .glSearch,#glApp .glRow,#glApp .glIntro,#glApp .glMeta,#glApp .glActions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#glApp .glHead{background:#101f3a;color:white;padding:12px max(4%,(100% - 1380px)/2)}
+#glApp .glHead :is(a,button){color:#e1ebff!important;font:600 14px system-ui;text-decoration:none;background:none!important;border:0!important;box-shadow:none!important;padding:0;min-height:44px;align-content:center;cursor:pointer}
+#glApp .glHead .glBrand{font:bold 21px system-ui;letter-spacing:-.8px;color:white!important}
+#glApp .glBrand span{color:#73e6c4}
+#glApp .glHead :is(a,button):hover{text-decoration:underline}
+#glApp #slate{max-width:1440px;width:100%;padding:0 clamp(12px,3vw,30px);margin:auto;display:block}
+#glApp .glTitle{margin:24px 0 16px;gap:4px}
+#glApp .glTitle h1{font:bold clamp(24px,3vw,34px) system-ui;letter-spacing:-1px;text-align:left;margin:0;color:#102443}
+#glApp .glTitle h1 span{color:#2753bc}
+#glApp #gameLinesTimestamp,#glApp .glIntro small,#glApp .glMeta,#glApp .glPlay small{display:block;font-size:13px;color:#526581}
+#glApp .glBar,#glApp .glPick,#glApp .glFold[open]{border:1px solid #dbe3f0;border-radius:16px;background:white;padding:18px;box-shadow:0 3px 9px #15326906}
+#glApp .glBar{align-items:end}
+#glApp #glScope{margin:0;padding:0;min-width:0;display:grid;border:none;grid-template-columns:1.3fr 1fr auto;align-items:end;gap:12px;flex:1 1 520px}
+#glApp #glScope label{font-weight:650;color:#415575;font-size:13px;min-width:0}
+#glApp :is(.glBar,.glTabs,.glIntro,.glPick,.glActions) :is(input,select,button){font:600 15px system-ui!important;color:#17355f!important;padding:9px 12px!important;background:#fff!important;border:1px solid #cdd8e7!important;border-radius:10px!important;min-height:46px;min-width:0;box-shadow:none!important;margin:0;cursor:pointer;text-transform:none;letter-spacing:0}
+#glApp #glScope :is(input,select),#glApp #gameSearchInput{display:block;width:100%!important;margin-top:5px;font-size:16px!important}
+#glApp .glSearch{flex:1 1 340px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end}
+#glApp #loadGameLinesBtn,#glApp .glTabs button.active,#glApp #gameLinesPositiveEvOnly.active{background:#214fc2!important;color:white!important;border-color:#214fc2!important}
+#glApp #glStatus:not(:empty){margin:10px 0;padding:10px 14px;font-size:14px;background:#fff5d8;color:#754300;border-radius:10px}
+#glApp .glRow{margin:18px 0 12px;gap:6px}
+#glApp .glTabs{display:flex;gap:4px}
+#glApp .glFold[open]{width:100%}
+#glApp .glFold summary{padding:12px 4px;cursor:pointer;color:#21499d;font-weight:650;min-height:44px}
+#glApp .glActions{justify-content:start}
+#glApp .glIntro{margin:16px 0}
+#glApp .glIntro strong{font-size:17px}
+#glApp .glGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:16px}
+#glApp .glPick{display:flex;flex-direction:column;gap:14px;min-width:0;overflow-wrap:anywhere}
+#glApp .glMeta{display:flex;font-weight:600}
+#glApp .glMeta b{background:#edf3ff;color:#2c5096;border-radius:20px;padding:4px 10px}
+#glApp .glPick h2{color:#102443;font:bold 19px/1.3 system-ui;text-align:left;letter-spacing:-.35px;margin:0}
+#glApp .glPlay{background:#11294b;color:white;padding:14px;border-radius:12px;margin-top:auto}
+#glApp .glPlay strong{color:white;font-size:18px}
+#glApp .glPlay small{color:#c0d4f1;margin-top:3px}
+#glApp .glMetrics{display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:4px;color:#526581;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
+#glApp .glMetrics div{padding:8px 0}
+#glApp .glMetrics b{display:block;color:#102443;font-size:16px}
+#glApp .glMetrics div:last-child{border-radius:10px;background:#ddf9ef;color:#07674e}
+#glApp .glMetrics div:last-child b{color:#07674e}
+#glApp .glPick button{display:flex;align-items:center;justify-content:space-between;color:#214fc2!important;width:100%}
+#glApp .glPick button:hover,#glApp .glTabs button:not(.active):hover{background:#edf3ff!important}
+#glApp :focus-visible{outline:3px solid #679fff;outline-offset:2px}
+#glApp button:disabled{opacity:.62}
+#glApp #mlbViewTabs{flex-wrap:wrap}
+#glApp #modelBreakdownModal .analytics-modal-content{max-width:96vw;max-height:92dvh;overflow:auto}
+@media(max-width:620px){
+ #glApp .glHead{gap:0;padding:6px 14px}
+ #glApp .glHead nav{width:100%;gap:4px}
+ #glApp .glHead nav :is(a,button){font-size:13px}
+ #glApp .glBar,#glApp .glPick{padding:12px}
+ #glApp #glScope{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px}
+ #glApp #glScope #loadGameLinesBtn{grid-column:1/-1}
+ #glApp #glScope :is(input,select){padding:6px!important}
+ #glApp .glTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+ #glApp .glTabs button{font-size:13px!important;padding:6px 2px!important}
+ #glApp .glTitle{margin-top:12px}
+ #glApp .glIntro{margin-top:0;gap:8px}
+ #glApp .glIntro select{width:100%;font-size:16px!important}
+ #glApp #modelBreakdownContent{padding:10px!important}
+ #glApp #mlbViewTabs button{min-height:44px;flex:1 1 44%}
+}
+@media(max-width:380px){#glApp #glScope{grid-template-columns:minmax(0,1fr)}}
+
+/* R17 model chart */
+#glApp #modelBreakdownContent .gv{
+ --mint:#6de3bd;--pale:#c6d7f5;--gold:#ffca79;
+ background:radial-gradient(ellipse at 105% 0%,#254681 0%,transparent 62%),#0c1b34!important;
+ border-radius:18px;padding:clamp(15px,3vw,25px);margin:0 auto 20px;color:#fff!important;
+ font:500 14px/1.45 system-ui,sans-serif;text-align:left;box-shadow:0 6px 18px #13274d16;overflow-wrap:anywhere;
+ font-variant-numeric:tabular-nums;min-width:0
+}
+#glApp #modelBreakdownContent .gv *{box-sizing:border-box}
+#glApp #modelBreakdownContent .gv .gvTop,#glApp #modelBreakdownContent .gv .gvLabel{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#glApp #modelBreakdownContent .gv small{font:bold 11px/1.3 system-ui;color:var(--pale)!important;letter-spacing:.07em}
+#glApp #modelBreakdownContent .gv h3{font:800 clamp(19px,3vw,25px)/1.2 system-ui;color:#fff!important;letter-spacing:-.035em;margin:6px 0 0;text-align:left}
+#glApp #modelBreakdownContent .gv .gvHero{text-align:right;flex:0 0 auto;max-width:42%}
+#glApp #modelBreakdownContent .gv .gvHero strong{display:block;font:bold clamp(20px,3vw,28px)/1.2 system-ui;color:var(--mint)!important;letter-spacing:-.03em}
+#glApp #modelBreakdownContent .gv .gvHero small{letter-spacing:0;font-weight:500;display:block;margin-top:4px}
+#glApp #modelBreakdownContent .gv .gvSub{color:var(--pale)!important;font-size:13px;margin-top:8px}
+#glApp #modelBreakdownContent .gv .gvSwitch{display:flex;gap:3px;padding:4px;margin-top:18px;border-radius:13px;background:#061127}
+#glApp #modelBreakdownContent .gv .gvSwitch button{flex:1 1 0;min-width:0;min-height:44px;font:bold 13px system-ui!important;letter-spacing:0;border:none!important;box-shadow:none!important;margin:0;padding:5px 2px!important;border-radius:10px!important;text-transform:none;cursor:pointer;color:#cee0ff!important;background:transparent!important}
+#glApp #modelBreakdownContent .gv .gvSwitch button[aria-pressed=true]{color:white!important;background:#345fc8!important}
+#glApp #modelBreakdownContent .gv .gvSwitch button:focus-visible{outline:2px solid var(--mint)}
+#glApp #modelBreakdownContent .gv .gvPage[hidden]{display:none!important}
+#glApp #modelBreakdownContent .gv h4{margin:20px 0 8px;color:white!important;text-align:left;font:700 16px/1.35 system-ui}
+#glApp #modelBreakdownContent .gv .gvLine{margin-top:14px}
+#glApp #modelBreakdownContent .gv .gvLabel span{font-size:14px;color:#e2edff!important}
+#glApp #modelBreakdownContent .gv .gvLabel strong{color:#fff!important;white-space:nowrap;font-size:14px}
+#glApp #modelBreakdownContent .gv .gvTrack{background:#2b4060;height:12px;border-radius:4px;position:relative;margin-top:7px}
+#glApp #modelBreakdownContent .gv .gvTrack i{display:block;position:absolute;top:0;height:100%;border-radius:4px;background:#80afff}
+#glApp #modelBreakdownContent .gv .gvTrack .gvMint{background:var(--mint)}
+#glApp #modelBreakdownContent .gv .gvTrack .gvGold{background:var(--gold)}
+#glApp #modelBreakdownContent .gv .gvTrack .gvLilac{background:#b7a3ff}
+#glApp #modelBreakdownContent .gv .gvTrack :is(b,em){position:absolute;top:-3px;height:18px;width:0;border-left:1px solid #b4c6e0}
+#glApp #modelBreakdownContent .gv .gvTrack em{border-left:2px dotted white;filter:drop-shadow(0 0 1px #07182c)}
+#glApp #modelBreakdownContent .gv .gvPair{font-size:13px;font-weight:700;margin:18px 0 -5px;color:var(--mint)!important}
+#glApp #modelBreakdownContent .gv p{border-top:1px solid #344964;margin:20px 0 0;padding:13px 0 0;color:var(--pale)!important;font:400 13px/1.5 system-ui}
+@media(max-width:380px){#glApp #modelBreakdownContent .gv .gvTop{flex-wrap:wrap}#glApp #modelBreakdownContent .gv .gvHero{text-align:left;max-width:100%}}
+#glApp #modelBreakdownContent .gv .gvHero.gvNegative strong{color:#ffbbac!important}
+
+.gv .btMatchLogos{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}.gv .btMatchLogos span{display:flex;align-items:center;gap:6px;font-size:12px;color:#dbe7ff}.gv .btMatchLogos img{width:34px;height:34px;object-fit:contain}

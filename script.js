@@ -135,7 +135,7 @@ function resetPickTrackerUI() {
   /* ===============================
      3️⃣ Reset tap-to-card platform buttons
      =============================== */
-  document.querySelectorAll("button").forEach(btn => {
+  document.querySelectorAll("[data-pick-key] button, button[data-pick-key]").forEach(btn => {
     btn.classList.remove("active", "selected", "picked");
     btn.removeAttribute("data-active");
     btn.removeAttribute("aria-pressed");
@@ -351,6 +351,11 @@ function isPickSelected(pick) {
  */
 function togglePickTrackerSelection(pick) {
   const tracker = window.pickTracker;
+  if(pick.start<=Date.now()/1000&&!isPickSelected(pick)){
+    alert('This game has started. Refresh to check current lines.');return;
+  }
+  const first=tracker.selections.values().next().value;
+  if(first&&first.platform!==pick.platform)return alert('Save or clear your '+first.platform+' slip before adding another platform.');
   const key = getPickTrackerKey(pick);
 
   if (tracker.selections.has(key)) {
@@ -366,8 +371,7 @@ function togglePickTrackerSelection(pick) {
   // ✅ FIX #3 — force UI refresh for banner & buttons
 updatePickTrackerBarUI();
 
-  // ✅ UI refresh (THIS WAS MISSING)
-  updatePickTrackerBarUI();
+
 }
 
 
@@ -388,6 +392,7 @@ function setPickTrackerPlatform(platform) {
 
 
   window.pickTracker.platform = platform;
+  window.btUseBook?.(platform);
   console.log("🎯 Pick Tracker platform set:", platform);
 
   const prizeBtn = document.getElementById("pickTrackerPrizePicksBtn");
@@ -495,8 +500,11 @@ function updatePickTrackerBarUI() {
 
   if (!bar || !countEl || !platformEl) return;
 
-  const count = window.pickTracker.selections.size;
-  const platform = window.pickTracker.platform;
+  const picks=[...window.pickTracker.selections.values()];
+  const count=picks.length;
+  const platform=picks[0]?.platform||window.pickTracker.platform;
+  window.btSyncSelections?.();
+  document.getElementById('trackerEstimate').textContent=window.btTrackerEstimate?.(picks)||'';
 
   if (count === 0) {
     bar.classList.add("hidden");
@@ -535,7 +543,11 @@ async function savePickTrackerSlip() {
     return;
   }
 
+  if(window.bt203Saving)return;
+  window.bt203Saving=true;
   try {
+    const m=await bt203Money(picks.length+" picks · "+picks[0].platform,null,picks);
+    if(!m)return;
     const { data: { session } } = await supabase.auth.getSession();
 
     if (!session || !session.access_token) {
@@ -549,16 +561,16 @@ async function savePickTrackerSlip() {
   dabble: "Dabble"
 };
 
-const platform = window.pickTracker.platform;
-
+const platform = picks[0].platform;
+if(!platform||picks.some(q=>q.platform!==platform))return alert("Check the slip platform before saving.");
 const payload = {
-  platform: platform,
+  ...m,platform: platform,
 
   title: `${platformNameMap[platform] || "Slip"} slip (${picks.length} picks)`,
 
-  picks: picks.map(p => ({
+  picks: picks.map((p,i) => ({
     sport: p.sport,
-    event: p.event,
+    event: p.event,event_id:p.eventId||p.event_id||null,game_pk:p.game_pk||m.gameIds[i]||null,
     game_date: p.game_date,
     player: p.player,
     market: p.market,
@@ -568,7 +580,7 @@ const payload = {
 };
 
 
-    console.log("📤 Saving slip payload:", payload);
+
 
     const res = await fetch(`${window.API_BASE}/api/slips`, {
       method: "POST",
@@ -588,6 +600,7 @@ const payload = {
     console.log("✅ Slip saved:", data);
 
     // ✅ FULL UI RESET (table rows, cards, buttons, banner)
+    try{localStorage.setItem("bt203Refresh",String(Date.now()))}catch{}
     resetPickTrackerUI();
 
     clearPickTrackerSelections();
@@ -598,7 +611,7 @@ const payload = {
   } catch (err) {
     console.error("❌ Save slip failed:", err);
     alert("Failed to save slip. See console for details.");
-  }
+  } finally {window.bt203Saving=false;}
 }
 
 
@@ -880,65 +893,28 @@ const openGameLinesBtn =
 
 
 if (openGameLinesBtn) {
-
-  openGameLinesBtn.addEventListener(
-    "click",
-    async () => {
-
-      const allowed =
-        await canUseTrialFeatures();
-
-
-      if (!allowed) {
-
-        alert(
-          "📈 Game Lines requires Premium or an active 24-hour Full Access Trial."
-        );
-
-
-        return;
-
-      }
-
-
-      window.location.href =
-        "game-lines.html";
-
-    }
-  );
-
-}
-if (openGameLinesBtn) {
-
   openGameLinesBtn.addEventListener("click", async () => {
-
-    const allowed =
-      await canUseMlbTrialFeatures();
-
-    if (!allowed) {
-
-      alert(
-        "📈 Game Lines EV requires Premium or an active 24-hour MLB Free Pass."
-      );
-
-      return;
+    if (openGameLinesBtn.disabled) return;
+    openGameLinesBtn.disabled = true;
+    try {
+      const {data:{session}} = await supabase.auth.getSession();
+      if (!session?.user) { openAuthModal("signup"); return; }
+      if (!window.hasPremiumAccess) await refreshFreePassStatus();
+      if (window.hasPremiumAccess || hasActiveSiteTrial()) {
+        window.location.href = "game-lines.html";
+      } else if (window.freePassSport === "baseball_mlb" && isFreePassActiveForSport("baseball_mlb")) {
+        window.location.href = "game-lines.html?trial=mlb";
+      } else {
+        alert("Game Lines requires Premium or an active trial.");
+      }
+    } catch {
+      alert("Could not check access. Please try again.");
+    } finally {
+      openGameLinesBtn.disabled = false;
     }
-
-    if (window.hasPremiumAccess) {
-
-      window.location.href =
-        "game-lines.html";
-
-    } else {
-
-      window.location.href =
-        "game-lines.html?trial=mlb";
-
-    }
-
   });
-
 }
+
 // ===================================================
 // 🧠 DRAFTKINGS OPTIMIZER
 // Premium OR universal 24-hour trial
@@ -1146,7 +1122,7 @@ document.getElementById("subscribeBtn")?.addEventListener("click", async () => {
 
     const data = await response.json();
     if (data?.url) {
-      console.log("✅ Redirecting to Stripe Checkout:", data.url);
+      console.log("Redirecting to Stripe Checkout");
       window.location.href = data.url;
     } else {
       alert("⚠️ Could not start checkout. Please try again later.");
@@ -1156,7 +1132,7 @@ document.getElementById("subscribeBtn")?.addEventListener("click", async () => {
     alert("⚠️ Error connecting to server. Please try again in a few seconds.");
   } finally {
     subscribeBtn.disabled = false;
-    subscribeBtn.textContent = "Subscribe";
+    subscribeBtn.textContent = "Continue to checkout";
     subscribeBtn.style.opacity = "1";
   }
 });
@@ -1386,7 +1362,7 @@ function hasActiveSiteTrial() {
 // ===================================================
 // 🎁 Refresh Free Pass Status From Backend
 // ===================================================
-async function refreshFreePassStatus() {
+async function refreshFreePassStatus(signal = undefined) {
 
   // Reset first so another account cannot inherit state
   window.freePassUsed = false;
@@ -1401,6 +1377,7 @@ async function refreshFreePassStatus() {
     } =
       await supabase.auth.getSession();
 
+    if (signal?.aborted) return false;
     if (!session?.access_token) {
 
       updateMlbFreePassUI();
@@ -1413,6 +1390,7 @@ async function refreshFreePassStatus() {
       await fetch(
         `${window.API_BASE}/api/free-pass-status`,
         {
+          signal,
           headers: {
             Authorization:
               `Bearer ${session.access_token}`
@@ -1421,7 +1399,9 @@ async function refreshFreePassStatus() {
       );
 
 
+    if (signal?.aborted) return false;
     if (!res.ok) {
+      if (signal) throw Object.assign(new Error("Access check failed"), {status: res.status});
 
       console.warn(
         "⚠️ Free pass status request failed:",
@@ -1436,6 +1416,7 @@ async function refreshFreePassStatus() {
 
     const data =
       await res.json();
+    if (signal?.aborted) return false;
 
     const pass =
       data?.free_pass || {};
@@ -1494,6 +1475,7 @@ async function refreshFreePassStatus() {
 
 
   } catch (err) {
+    if (signal) throw err;
 
     console.error(
       "❌ Free pass status error:",
@@ -1702,9 +1684,17 @@ function updateMlbFreePassUI() {
 
 
     if (banner) {
-
-      banner.style.display =
-        "block";
+      const title = banner.querySelector(".free-pass-banner-title");
+      const detail = banner.querySelector(".free-pass-premium-line");
+      if (title) title.textContent = isUniversalTrial
+        ? "Your 24-hour Full Access Trial is active."
+        : "Your MLB trial is active.";
+      if (detail) detail.hidden = !isUniversalTrial;
+      const intro = banner.querySelector(".free-pass-banner-text > div");
+      if (intro) intro.textContent = isUniversalTrial
+        ? "Your trial ends automatically. No card is needed for the trial."
+        : "Your existing pass covers baseball only.";
+      banner.style.display = "block";
 
     }
 
@@ -1716,11 +1706,11 @@ function updateMlbFreePassUI() {
         isUniversalTrial
 
           ? (
-              `Full Access Trial ends ${expiresText}.`
+              `Full Access Trial ends ${expiresText} CT.`
             )
 
           : (
-              `Legacy MLB Free Pass ends ${expiresText}.`
+              `Legacy MLB Free Pass ends ${expiresText} CT.`
             );
 
     }
@@ -1766,8 +1756,7 @@ function updateMlbFreePassUI() {
         Your one-time 24-hour trial
         has expired.
         <br>
-        Start your first month free
-        to continue using the full platform.
+        You can subscribe to keep access.
       `;
 
 
@@ -1804,9 +1793,7 @@ function updateMlbFreePassUI() {
   if (message) {
 
     message.innerHTML = `
-      No credit card required
-      &bull;
-      One-time 24-hour full-platform access
+      One 24-hour trial per account. No card required. The trial ends automatically.
     `;
 
 
@@ -4410,32 +4397,68 @@ function showGameSpinner(show) {
 // ===================================================
 // 🎮 Load Games (with Cache + Spinner)
 // ===================================================
+
+// BTBT Step 1G. Race even non-cancellable session checks against Stop.
+function btbtWaitFor(work, controller, ms) {
+  const signal = controller.signal;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(Object.assign(new Error("Stopped"), {name:"AbortError"}));
+    if (signal.aborted) return stop();
+    signal.addEventListener("abort", stop, {once:true});
+    const timer = setTimeout(() => {
+      reject(Object.assign(new Error("Request timed out"), {name:"TimeoutError"}));
+      controller.abort();
+    }, ms);
+    Promise.resolve().then(() => {
+      if (!signal.aborted) return work();
+    }).then(resolve, reject).finally(() => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+    });
+    signal.addEventListener("abort", () => clearTimeout(timer), {once:true});
+  });
+}
+
+let btbtGamesRequest = null;
 async function loadGames(forceRefresh = false) {
+  window.BTBoard?.clear();
   if (!selectedSport || !dateInput.value) return;
 
   const cacheKey = `${selectedSport}_${dateInput.value}`;
+  btbtGamesRequest?.abort();
+  const owner = btbtGamesRequest = new AbortController();
+  if (currentController) {
+    currentController.abort();
+    currentController = null;
+    loadingDiv.style.display = "none";
+  }
+  refreshGamesBtn.style.display = "inline-block";
+  const same = () => btbtGamesRequest === owner && cacheKey === selectedSport + "_" + dateInput.value;
   disableLoadData();
   showGameSpinner(true);
 
+  try {
   // ✅ Use cache if available
   if (!forceRefresh && eventCache[cacheKey]) {
     console.log(`✅ Using cached games for ${cacheKey}`);
     populateGameButtons(eventCache[cacheKey]);
-    showGameSpinner(false);
+    progressText.textContent = "";
     enableLoadData();
     return;
   }
 
-  try {
     console.log("🌐 Fetching games for", cacheKey);
     progressText.textContent = "Loading games...";
-    refreshGamesBtn.classList.add("loading");
+    refreshGamesBtn?.classList.add("loading");
 
+    const events = await btbtWaitFor(async () => {
     const res = await fetch(
-      `${window.API_BASE}/api/events?sport=${selectedSport}&date=${dateInput.value}`
+      `${window.API_BASE}/api/events?sport=${selectedSport}&date=${dateInput.value}`, {signal:owner.signal}
     );
     if (!res.ok) throw new Error("Failed to fetch events");
-    const events = await res.json();
+    return res.json();
+    }, owner, 20000);
+    if (!same()) return;
 
     if (!Array.isArray(events) || events.length === 0) {
       progressText.textContent = "⚠️ No games found for this date.";
@@ -4451,11 +4474,14 @@ async function loadGames(forceRefresh = false) {
     refreshGamesBtn.style.display = "inline-block";
     progressText.textContent = "";
   } catch (err) {
-    console.error("❌ Error loading games:", err);
-    progressText.textContent = "❌ Failed to load games.";
+    if (same()) progressText.textContent = err.name === "TimeoutError"
+      ? "Games timed out. Try Refresh Games." : "Could not load games. Try Refresh Games.";
   } finally {
-    showGameSpinner(false);
-    refreshGamesBtn.classList.remove("loading");
+    if (btbtGamesRequest === owner) {
+      btbtGamesRequest = null;
+      showGameSpinner(false);
+      refreshGamesBtn?.classList.remove("loading");
+    }
   }
 }
 
@@ -4521,6 +4547,7 @@ function populateGameButtons(events) {
 // 🎯 Game Selection Logic
 // ===================================================
 function updateSelectedGames() {
+  window.BTBoard?.clear();
   const active = document.querySelectorAll(".game-btn.active");
   selectedGames = Array.from(active).map((b) => b.textContent);
 }
@@ -4586,7 +4613,7 @@ function enableLoadData() {
     } else {
 
       loadDataBtn.title =
-        "Subscription or active free sport pass required";
+        "Premium or an eligible trial is required";
 
     }
 
@@ -5308,6 +5335,7 @@ function setupMarketSelectButtons() {
 }
 
 function updateSelectedMarkets() {
+  window.BTBoard?.clear();
   const activeBtns = Array.from(
     document.querySelectorAll(".market-list button.active[data-market]")
   );
@@ -5659,6 +5687,7 @@ function setActiveFor(buttons, active = true) {
 // 📊 Load Data Handler (with user_id + subscription check + inline banner)
 // ===================================================
 async function loadData() {
+  if (btbtGamesRequest) return;
   if (!selectedSport || selectedMarkets.length === 0) {
     alert("Select a sport & markets first.");
     return;
@@ -5673,20 +5702,33 @@ async function loadData() {
   const selectedGameIds = Array.from(activeGameBtns).map((b) => b.dataset.id);
 
   // Clear UI + show loading state
-  resultsDiv.innerHTML = "";
+  currentController?.abort();
+  const owner = currentController = new AbortController();
+  window.BTBoard?.clear();
+  const signal = owner.signal;
+  const sport = selectedSport, date = dateInput.value;
+  const markets = JSON.stringify(selectedMarkets);
+  const same = () => currentController === owner && sport === selectedSport &&
+    date === dateInput.value && markets === JSON.stringify(selectedMarkets) &&
+    JSON.stringify(selectedGameIds) === JSON.stringify(
+      Array.from(document.querySelectorAll(".game-btn.active"), b => b.dataset.id));
+  const valid = () => same() && !signal.aborted;
+  const clearBoard = () => {
+    resultsDiv.innerHTML = "";
+    window.fullDataset = [];
+    window.visibleDataset = [];
+    window.lastRenderedData = [];
+    window.filterDataset = [];
+    window.groupedFinal = {};
+  };
+  clearBoard();
   progressText.textContent = "Fetching data...";
   loadingDiv.style.display = "block";
-
-  if (typeof setRefreshEnabled === "function") setRefreshEnabled(false);
-
-  if (currentController) currentController.abort();
-  currentController = new AbortController();
-  const signal = currentController.signal;
-
+  setRefreshEnabled(false);
+  if (loadDataBtn) loadDataBtn.disabled = true;
   try {
-    // ✅ Get logged-in user (for subscription validation)
-    const { data: { session } } = await supabase.auth.getSession();
-
+    const { data: { session } } = await btbtWaitFor(() => supabase.auth.getSession(), owner, 15000);
+    if (!valid()) return;
     const user = session?.user;
     const user_id = user?.id || "";
     const accessToken = session?.access_token || "";
@@ -5711,7 +5753,8 @@ async function loadData() {
 // Paid access was checked at login.
 // Refresh free-pass status for non-premium accounts.
 if (!window.hasPremiumAccess) {
-  await refreshFreePassStatus();
+  await btbtWaitFor(() => refreshFreePassStatus(signal), owner, 15000);
+  if (!valid()) return;
 }
 
 const hasPropsAccess =
@@ -5728,15 +5771,16 @@ if (!hasPropsAccess) {
       <h3>🔒 Access Required</h3>
 
       <p>
-        This sport requires an active subscription
-        or matching free sport pass.
+        This sport requires Premium or an eligible trial.
+      </p>
+      <p class="btbt-offer">Enter <strong>BETTHAT</strong> at checkout for your first month free. Card required. Premium automatically renews at $9.99/month unless you cancel before renewal. Check that the total due today is $0 before subscribing.
       </p>
 
       <button
         id="subscribeNowBtn"
         class="cta-btn"
       >
-        Start First Month Free
+        Continue to checkout
       </button>
 
     </div>
@@ -5747,8 +5791,7 @@ if (!hasPropsAccess) {
     ?.addEventListener(
       "click",
       () => {
-        window.location.href =
-          "/subscribe.html";
+        document.getElementById("subscribeBtn")?.click();
       }
     );
 
@@ -5775,35 +5818,16 @@ if (!hasPropsAccess) {
     // ===================================================
     // 🔍 Fetch + Inspect Response (Safe + Deduped)
     // ===================================================
-    const res = await fetch(
-    `${window.API_BASE}/api/data?${params.toString()}`,
-    {
-      signal,
-      headers: {
-        Authorization: `Bearer ${accessToken}`
-      }
-    }
-  );
-    if (!res.ok) throw new Error(`Fetch failed: ${res.status}`);
+    const allData = await btbtWaitFor(async () => {
+      const res = await fetch(`${window.API_BASE}/api/data?${params.toString()}`, {
+        signal, headers: {Authorization: `Bearer ${accessToken}`}
+      });
+      if (!res.ok) throw Object.assign(new Error("Props unavailable"), {status:res.status});
+      return res.json();
+    }, owner, 90000);
+    if (!valid()) return;
+    if (!Array.isArray(allData)) throw new Error("Invalid prop data");
 
-    let allData;
-    try {
-      allData = await res.json();
-    } catch (parseErr) {
-      console.error("❌ JSON Parse Error:", parseErr);
-      progressText.textContent = "❌ Failed to parse API response.";
-      loadingDiv.style.display = "none";
-      return;
-    }
-
-    if (!allData || !Array.isArray(allData)) {
-      console.error("🚨 Invalid data from API:", allData);
-      alert("No data returned from server — check your filters or backend logs.");
-      loadingDiv.style.display = "none";
-      return;
-    }
-
-        // ✅ Deduplicate + Render
     let cleanedData = dedupeMarkets(allData);
 
     // Keep sportsbook-only alternate rows in fullDataset so the no-vig
@@ -5854,8 +5878,9 @@ if (!hasPropsAccess) {
     await renderTableInBatches(
       visibleData,
       50,
-      false
+      false, valid
     );
+    if (!valid()) return;
 
     window.lastRenderedData = visibleData;
     progressText.textContent = "";
@@ -5864,37 +5889,52 @@ if (!hasPropsAccess) {
       setRefreshEnabled(cleanedData.length > 0);
     }
 
-  } catch (err) {
-
-    if (err.name === "AbortError") {
-
-      progressText.textContent = "⚠️ Loading stopped.";
-
-    } else {
-
-      console.error("❌ loadData error:", err);
-      alert("Frontend error: " + err.message);
-      progressText.textContent =
-        "❌ Error fetching data (see console).";
-
+    if (window.BTBoard && visibleData.length) {
+      const events = eventCache[sport + "_" + date] || [];
+      window.BTBoard.setBoard(visibleData,sport,date,events);
     }
-
-    if (typeof setRefreshEnabled === "function")
-      setRefreshEnabled(false);
-
+    if (!window.BTBoard && allData.some(row => row.OddsStale === true || row.OddsFetchedAt === null)) {
+      const warning = document.createElement("p");
+      warning.textContent = "Some odds may be old or incomplete. Refresh and verify lines before use.";
+      warning.setAttribute("role","status");
+      resultsDiv.prepend(warning);
+    }
+  } catch (err) {
+    if (!same()) return;
+    clearBoard();
+    const message = err?.name === "TimeoutError" ? "Request timed out. Try again or select fewer games."
+      : signal.aborted ? "Loading stopped."
+      : err?.status === 401 ? "Session expired. Sign in again."
+      : err?.status === 403 ? "Check your access for this sport."
+      : err?.status === 429 ? "Too many requests. Wait a moment before retrying."
+      : "Could not load props. Check your connection and try again.";
+    progressText.textContent = "";
+    const note = document.createElement("p");
+    note.setAttribute("role","status");
+    note.textContent = message;
+    resultsDiv.appendChild(note);
+    if (![401,403].includes(err?.status)) {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "cta-btn";
+      retry.textContent = "Retry";
+      retry.addEventListener("click", () => loadData());
+      resultsDiv.appendChild(retry);
+    }
   } finally {
-
-    loadingDiv.style.display = "none";
-
+    if (currentController === owner) {
+      if (!same() && !btbtGamesRequest && sport === selectedSport && date === dateInput.value) {
+        clearBoard();
+        progressText.textContent = "Selection changed. Load data again.";
+      }
+      currentController = null;
+      loadingDiv.style.display = "none";
+      window.BTBoard?.finishLoad();
+      if (!btbtGamesRequest && sport === selectedSport && date === dateInput.value) enableLoadData();
+    }
   }
-
 }
 
-
-
-// ===================================================
-// 🎯 Event Listeners
-// ===================================================
 safeAddEventListener(loadDataBtn, "click", loadData);
 safeAddEventListener(refreshBtn, "click", loadData);
 safeAddEventListener(stopBtn, "click", () => currentController?.abort());
@@ -6052,7 +6092,7 @@ function getPrizePicksVariantBadgeHtml(variant, mode = "compact") {
 }
 
 
-async function renderTableInBatches(data, batchSize = 50, isFiltered = false) {
+async function renderTableInBatches(data, batchSize = 50, isFiltered = false, valid = null) {
 
   // 🧹 Clear previous results and cache dataset pointer
   resultsDiv.innerHTML = "";
@@ -6604,14 +6644,14 @@ if (
 }
 
 // ✅ Render table
-await renderOddsTable(finalData, batchSize, groupedFinal, isFiltered);
+await renderOddsTable(finalData, batchSize, groupedFinal, isFiltered, valid);
 
 }
 
 // ===================================================
 // 🧱 Odds Table Renderer (with integrated Fact Check + highlight flash)
 // ===================================================
-async function renderOddsTable(data, batchSize = 50, groupedFinal = {}, isFiltered = false) {
+async function renderOddsTable(data, batchSize = 50, groupedFinal = {}, isFiltered = false, valid = null) {
 
   if (!Array.isArray(data) || data.length === 0) {
     resultsDiv.innerHTML = "<p>No data available to render.</p>";
@@ -6875,6 +6915,7 @@ const sportsbookColumnToBook = {
 const activeColumns =
   columns.filter(
     col => {
+      if(col==="OverUnder")return false;
 
       const sportsbookBook =
         sportsbookColumnToBook[
@@ -6971,36 +7012,44 @@ table.appendChild(thead);
 // ===================================================
 // 🔼 Sortable Table Columns (Ascending / Descending)
 // ===================================================
-let sortState = { col: null, asc: true };
-
-thead.querySelectorAll("th").forEach((th, i) => {
-  th.addEventListener("click", () => {
-    const col = i;
-    const asc = sortState.col === col ? !sortState.asc : true;
-    sortState = { col, asc };
-
-    const rows = Array.from(tbody.querySelectorAll("tr"));
-    rows.sort((a, b) => {
-      const aText = a.children[col].textContent.trim();
-      const bText = b.children[col].textContent.trim();
-      const aNum = parseFloat(aText.replace(/[^\d.-]/g, ""));
-      const bNum = parseFloat(bText.replace(/[^\d.-]/g, ""));
-      const isNum = !isNaN(aNum) && !isNaN(bNum);
-      if (isNum) return asc ? aNum - bNum : bNum - aNum;
-      return asc
-        ? aText.localeCompare(bText)
-        : bText.localeCompare(aText);
-    });
-
-    tbody.innerHTML = "";
-    rows.forEach((r) => tbody.appendChild(r));
-
-    // Visual indicator (optional)
-    thead.querySelectorAll("th").forEach((h) => (h.style.textDecoration = ""));
-    th.style.textDecoration = asc ? "underline" : "overline";
-  });
+const sortHeaders=Array.from(thead.querySelectorAll('th'));
+const bestIndex=sortHeaders.findIndex(th=>th.dataset.column==='BestNoVig');
+let sortState={col:bestIndex,asc:true};
+const sortButton=document.createElement("button");
+sortButton.type="button";sortButton.className="noVigSort";sortButton.textContent="Sort by BestNoVig";
+sortButton.onclick=()=>sortHeaders[bestIndex]?.click();
+function orderRows(){
+ const {col,asc}=sortState;
+ if(col<0)return;
+ sortButton.textContent=col===bestIndex?(asc?"BestNoVig ↑ Low to high":"BestNoVig ↓ High to low"):"Sort by BestNoVig";
+ sortButton.title=col===bestIndex&&asc?"Show highest first":"Show lowest first";
+ const mapped=Array.from(tbody.rows,row=>{
+   const cell=row.cells[col];
+   if(col===bestIndex){
+     const value=Number(cell?.dataset.sort);
+     return {row,value,blank:!(value>0&&value<=100)};
+   }
+   const value=cell?.dataset.sort || cell?.textContent.trim() || '';
+   return {row,value,blank:!value||value==='—'};
+ });
+ const cmp=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
+ mapped.sort((a,b)=>{
+   if(a.blank||b.blank)return Number(a.blank)-Number(b.blank);
+   const x=parseFloat(a.value),y=parseFloat(b.value);
+   const diff=Number.isFinite(x)&&Number.isFinite(y)?x-y:cmp.compare(a.value,b.value);
+   return asc?diff:-diff;
+ });
+ const frag=document.createDocumentFragment();
+ for(const entry of mapped)frag.appendChild(entry.row);
+ tbody.appendChild(frag);
+ sortHeaders.forEach((th,i)=>i===col?th.setAttribute('aria-sort',asc?'ascending':'descending'):th.removeAttribute('aria-sort'));
+}
+sortHeaders.forEach((th,col)=>{
+ th.tabIndex=0;
+ const toggle=()=>{sortState={col,asc:sortState.col!==col||!sortState.asc};orderRows()};
+ th.addEventListener('click',toggle);
+ th.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle()}});
 });
-
   const tbody = document.createElement("tbody");
   table.appendChild(tbody);
   // ============================
@@ -7109,6 +7158,7 @@ resultsDiv.innerHTML = "";
 
 // ✅ ADD LEGEND FIRST
 resultsDiv.appendChild(legend);
+if(bestIndex>=0)resultsDiv.appendChild(sortButton);
 
 // ✅ THEN ADD TABLE
 resultsDiv.appendChild(table);
@@ -7126,40 +7176,6 @@ for (let i = 0; i < data.length; i += batchSize) {
 // 📌 Build pick object ONCE per row
 // -----------------------------------
 
-const platform = window.pickTracker.platform;
-
-const lineMap = {
-  prizepicks: row.PrizePickPoint,
-  underdog: row.UnderdogPoint,
-  dabble: row.DabblePoint
-};
-
-const pick = {
-  sport: selectedSport,
-  event: row.Event,
-  game_date: dateInput?.value || null,
-  player: row.Description,
-  market: row.Market,
-  outcome: getOutcomeFromRow(row, platform),
-
-  line: Number(
-    lineMap[platform]
-    ?? row.PrizePickPoint
-    ?? row.UnderdogPoint
-    ?? row.DabblePoint
-    ?? row.ConsensusPoint
-  ),
-
-  platform: platform
-};
-
-
-const pickKey = getPickTrackerKey(pick);
-tr.dataset.pickKey = pickKey;
-
-
-// -----------------------------------
-// 🖱️ Row click → Fact Check OR Pick Tracker (mode-aware)
 // -----------------------------------
 tr.addEventListener("click", (e) => {
 
@@ -7180,13 +7196,9 @@ tr.addEventListener("click", (e) => {
   // ===================================================
   // 🎯 NORMAL PICK TRACKER MODE
   // ===================================================
+  const pick=window.btTrackerPick(row,window.pickTracker.platform);
+  if(!pick)return alert('No supported line and side for the selected platform.');
   togglePickTrackerSelection(pick);
-
-  const isSelected =
-    window.pickTracker.selections.has(pickKey);
-
-  tr.classList.toggle("tracker-selected", isSelected);
-
 });
 
 
@@ -8512,6 +8524,7 @@ if (
       ? `<div class="dfs-line-main">${topLine}</div><div class="dfs-fair-prob">${probabilityLine}</div>`
       : `<div class="dfs-line-main">${topLine}</div>`;
 
+    if(probabilityLine)window.btModelCell?.(row,col,signal,td);
     const probEl = td.querySelector(".dfs-fair-prob");
     if (probEl) {
       probEl.style.fontSize = "10px";
@@ -8724,23 +8737,10 @@ const hasEdgeProfile =
     <div class="player-cell-with-edge">
       <span>${value === null || value === undefined || value === "" ? "—" : String(value)}</span>
 
-      ${
-        hasEdgeProfile
-          ? `<button class="edge-profile-btn" type="button" title="Player profile">📊</button>`
-          : ""
-      }
     </div>
   `;
 
-  const edgeBtn = td.querySelector(".edge-profile-btn");
-
-  if (edgeBtn) {
-    edgeBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      openEdgeProfile(row);
-    });
-  }
-
+  if(window.btDetailButton)td.appendChild(window.btDetailButton(row));
   tr.appendChild(td);
   return;
 }
@@ -8759,13 +8759,16 @@ tr.appendChild(td);
 
 
 
+    window.btBindTrackerRow(tr,row);
     tbody.appendChild(tr);
   });
 
   // Yield between batches to keep UI responsive
   await new Promise((r) => setTimeout(r, 0));
+  if (valid && !valid()) throw new DOMException("Stopped", "AbortError");
 }
 
+orderRows();
 // ===================================================
 // ✅ Attach Fact Check listener after table is rendered
 // ===================================================
@@ -9770,6 +9773,7 @@ alert(
 // 🧹 Clear Account-Specific Dashboard State
 // ===================================================
 function resetAccountScopedState() {
+  window.BTBoard?.clear();
 
   console.log("🧹 Clearing account-specific browser state");
 
@@ -9802,6 +9806,10 @@ function resetAccountScopedState() {
 
   // ===================================================
   // 3️⃣ Completely clear cached games
+  btbtGamesRequest?.abort();
+  btbtGamesRequest = null;
+  showGameSpinner(false);
+  loadingDiv.style.display = "none";
   // ===================================================
   Object.keys(eventCache).forEach((key) => {
     delete eventCache[key];
@@ -10081,6 +10089,8 @@ function closeAuthModal() {
 // 🌐 LOGGED-OUT PUBLIC LANDING
 // ===================================================
 function showGuestLanding() {
+  window.BTBoard?.resetView();
+  window.BTBoard?.clear();
 
   window.hasPremiumAccess = false;
 
@@ -11531,10 +11541,7 @@ aiButtons.forEach(btn => {
     }
 
     closeCardViewModal();
-    openEdgeProfile(
-      row,
-      { returnToCardView: true }
-    );
+    window.btShowDetail(row,true);
   });
 });
 
@@ -11547,68 +11554,11 @@ pickButtons.forEach(btn => {
     return;
   }
 
-  const platform = window.pickTracker.platform;
-
-  let selectedLine = null;
-
-  if (platform === "prizepicks") {
-
-    selectedLine =
-      row.PrizePickPoint ??
-      row.UnderdogPoint ??
-      row.DabblePoint ??
-      row.ConsensusPoint;
-
-  }
-  else if (platform === "underdog") {
-
-    selectedLine =
-      row.UnderdogPoint ??
-      row.PrizePickPoint ??
-      row.DabblePoint ??
-      row.ConsensusPoint;
-
-  }
-  else if (platform === "dabble") {
-
-    selectedLine =
-      row.DabblePoint ??
-      row.PrizePickPoint ??
-      row.UnderdogPoint ??
-      row.ConsensusPoint;
-
-  }
-  else {
-
-    selectedLine =
-      row.PrizePickPoint ??
-      row.UnderdogPoint ??
-      row.DabblePoint ??
-      row.ConsensusPoint;
-
-  }
-
-  const pick = {
-
-    sport: selectedSport,
-    event: row.Event,
-    game_date: dateInput?.value || null,
-    player: row.Description,
-    market: row.Market,
-    outcome: getOutcomeFromRow(row, platform),
-
-    line: Number(selectedLine),
-
-    platform: platform
-
-  };
-
-  const pickKey = getPickTrackerKey(pick);
-
+  function currentPick(){return window.btTrackerPick(row,window.pickTracker.platform)}
   function syncButtonState() {
 
-    const selected =
-      window.pickTracker.selections.has(pickKey);
+    const pick=currentPick();
+    const selected=pick&&isPickSelected(pick);
 
     btn.textContent =
       selected
@@ -11623,8 +11573,9 @@ pickButtons.forEach(btn => {
 
     e.stopPropagation();
 
+    const pick=currentPick();
+    if(!pick)return alert('No supported line and side for the selected platform.');
     togglePickTrackerSelection(pick);
-
     syncButtonState();
 
   });
@@ -12606,7 +12557,7 @@ function renderNflGameLogBars({
 }
 
 
-async function loadNflGameLogForEdge({
+async function loadNflGameLogForEdge({signal,onForm,onError,
   player,
   team,
   market,
@@ -12669,7 +12620,7 @@ async function loadNflGameLogForEdge({
 
     const response =
       await fetch(
-        `${window.API_BASE}/api/nfl/player-game-log?${params.toString()}`
+        `${window.API_BASE}/api/nfl/player-game-log?${params.toString()}`,{signal}
       );
 
 
@@ -12684,6 +12635,8 @@ async function loadNflGameLogForEdge({
       await response.json();
 
 
+    if(signal.aborted)return;
+    onForm(data?.game_log);
     renderNflGameLogBars({
       gameLog:
         data?.game_log || [],
@@ -12697,6 +12650,8 @@ async function loadNflGameLogForEdge({
 
   } catch (error) {
 
+    if(signal.aborted)return;
+    onError();
     console.error(
       "🏈 NFL game log error:",
       error
@@ -13662,7 +13617,7 @@ platformRows.forEach(
 );
 
   const activePlatform =
-    window.pickTracker?.platform ||
+    rowData._reportPlatform || window.pickTracker?.platform ||
     "prizepicks";
 
 
@@ -13973,7 +13928,7 @@ platformRows.forEach(
 
   const summaryPanel =
     document.getElementById(
-      "edgeTab-summary"
+      "reportSummary"
     );
 
 
@@ -14108,7 +14063,7 @@ platformRows.forEach(
   // this player profile opens. This keeps /api/data lightweight.
   // ===================================================
 
-  loadNflGameLogForEdge({
+  rowData._registerLog(signal=>loadNflGameLogForEdge({signal,onForm:rowData._form,onError:rowData._formError,
     player:
       rowData.Description || "",
 
@@ -14120,7 +14075,7 @@ platformRows.forEach(
     outcome,
     historical,
     sampleGames
-  });
+  }));
 
 
   // ===================================================
@@ -14310,7 +14265,7 @@ platformRows.forEach(
 // ===================================================
 // 🏀 NCAAB player box-score modal (CBBD -> cron -> Supabase -> API)
 // ===================================================
-async function loadNcaabEdgeProfile({rowData, player, market, line, outcome, playerTeam, teamA, teamB}) {
+async function loadNcaabEdgeProfile({rowData, player, market, line, outcome, playerTeam, teamA, teamB, signal}) {
   const chart = document.getElementById("edgeGameLogChart");
   const table = document.getElementById("edgeGameLogTable");
   const matchup = document.getElementById("edgeMatchupTable");
@@ -14328,10 +14283,11 @@ async function loadNcaabEdgeProfile({rowData, player, market, line, outcome, pla
     if (playerTeam) params.set("player_team", playerTeam);
     if (teamA) params.set("team_a", teamA);
     if (teamB) params.set("team_b", teamB);
-    const response = await fetch(`${window.API_BASE}/api/ncaab/player-profile?${params.toString()}`);
+    const response = await fetch(`${window.API_BASE}/api/ncaab/player-profile?${params.toString()}`,{signal});
     if (!response.ok) throw new Error(`Player details unavailable (${response.status})`);
     const data = await response.json();
-    if (window._ncaabProfileRequestId !== reqId) return;
+    if (window._ncaabProfileRequestId !== reqId || signal?.aborted) return;
+    rowData._form(data?.available?data.game_log:[],data?.previous_season?'Previous season':'');
     if (!data?.available || !Array.isArray(data.game_log) || !data.game_log.length) {
       flag.textContent = "🏀 NCAAB player history pending";
       summary.innerHTML = `<li>${escapeText(data.message || "No matching completed game logs have been imported for this player and team yet.")}</li>`;
@@ -14397,7 +14353,8 @@ async function loadNcaabEdgeProfile({rowData, player, market, line, outcome, pla
       <tr><td>BTBT statistical estimate</td><td>${projection.available ? `${fmt(projection.value)} (${escapeText(projection.status_label)})` : escapeText(projection.message || "Not available")}</td></tr>
       <tr><td>Sample</td><td>${games.length} games</td></tr>`;
   } catch (err) {
-    if (window._ncaabProfileRequestId !== reqId) return;
+    if (window._ncaabProfileRequestId !== reqId || signal?.aborted) return;
+    rowData._formError();
     console.warn("NCAAB player profile:", err);
     flag.textContent = "🏀 Player details temporarily unavailable";
     summary.innerHTML = "<li>Couldn't retrieve cached player statistics. Existing props remain available.</li>";
@@ -14413,9 +14370,7 @@ async function openEdgeProfile(
   options = {}
 ) {
 
-  window.edgeProfileReturnToCardView =
-    options.returnToCardView === true;
-
+  const selectedSport=options.sport;
   const modal =
     document.getElementById(
       "edgeProfileModal"
@@ -14442,7 +14397,7 @@ async function openEdgeProfile(
 
   const summaryPanel =
     document.getElementById(
-      "edgeTab-summary"
+      "reportSummary"
     );
 
 
@@ -14516,13 +14471,7 @@ logoWrap.innerHTML = `
   .replaceAll("_", " ")
   .replace(/\b\w/g, c => c.toUpperCase());
 
-  const line =
-    rowData.PrizePickPoint ||
-    rowData.UnderdogPoint ||
-    rowData.DabblePoint ||
-    rowData.ConsensusPoint ||
-    "";
-
+  const line=rowData._reportLine;
   const outcomeRaw =
     rowData.BestNoVigSide ||
     rowData.bestNoVigSide ||
@@ -14591,7 +14540,7 @@ logoWrap.innerHTML = `
 if (isNCAAB) {
   await loadNcaabEdgeProfile({
     rowData, player, market, line, outcome,
-    playerTeam, teamA, teamB
+    playerTeam, teamA, teamB, signal:options.signal
   });
   return;
 }
@@ -14661,7 +14610,7 @@ try {
       : "/api/mlb/player-profile";
 
     const res = await fetch(
-      `${window.API_BASE}${profilePath}?${params.toString()}`
+      `${window.API_BASE}${profilePath}?${params.toString()}`,{signal:options.signal}
     );
 
     if (!res.ok) {
@@ -14669,6 +14618,8 @@ try {
     }
 
     const profile = await res.json();
+    if(options.signal.aborted)return;
+    rowData._form(profile.game_log);
 
 
 
@@ -14775,11 +14726,7 @@ const dfsLines = [ppLine, udLine, dabbleLine]
   .map(Number)
   .filter(Number.isFinite);
 
-const bestDfsLine =
-  dfsLines.length
-    ? Math.min(...dfsLines)
-    : null;
-
+const bestDfsLine=Number(line);
 const vegasNum = Number(vegasLine);
 
 const bestSideLower =
@@ -15316,73 +15263,9 @@ document.getElementById("edgeDetailsTable").innerHTML = `
 
   } catch (err) {
 
-    console.error("❌ Edge profile error:", err);
-
-    document.getElementById("edgeFlag").textContent =
-      `❌ Could not load ${isNCAAF ? "NCAAF" : "MLB"} profile`;
-
-    document.getElementById("edgeKeyPoints").innerHTML = `
-      <li>Could not load profile data.</li>
-    `;
-
-    document.getElementById("edgeDetailsTable").innerHTML = `
-      <tr>
-        <td>Error</td>
-        <td>${err.message}</td>
-      </tr>
-    `;
-
+    if(!options.signal.aborted)throw err;
+  }
 }
-
-}
-// ===================================================
-// ❌ Close Edge Profile Modal
-// ===================================================
-document
-  .getElementById("closeEdgeProfile")
-  ?.addEventListener("click", () => {
-
-    document
-      .getElementById(
-        "edgeProfileModal"
-      )
-      ?.classList.add("hidden");
-
-    if (
-      window.edgeProfileReturnToCardView ===
-      true
-    ) {
-      window.edgeProfileReturnToCardView =
-        false;
-
-      renderCardViewModal();
-    }
-
-  });
-
-  // ===================================================
-// 🧭 Edge Profile Tab Switching
-// ===================================================
-document.querySelectorAll(".edge-tab").forEach(tab => {
-  tab.addEventListener("click", () => {
-    const target = tab.dataset.edgeTab;
-
-    document.querySelectorAll(".edge-tab").forEach(btn => {
-      btn.classList.remove("active");
-    });
-
-    document.querySelectorAll(".edge-tab-panel").forEach(panel => {
-      panel.classList.remove("active");
-    });
-
-    tab.classList.add("active");
-
-    document
-      .getElementById(`edgeTab-${target}`)
-      ?.classList.add("active");
-  });
-});
-
 // ===================================================
 // 📅 MAIN PROPS — DEFAULT DATE TO CENTRAL TIME
 // ===================================================
@@ -15418,3 +15301,773 @@ window.addEventListener("load", () => {
   );
 
 });
+;
+/* BTBT Phase 2: Quick Picks and tracker. */
+(function(root){
+'use strict';
+const fields={prizepicks:['PrizePickPoint','BTBTPrizePicks'],underdog:['UnderdogPoint','BTBTUnderdog'],dabble:['DabblePoint','BTBTDabble']};
+const num=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null;
+const pct=v=>{const n=num(v);return n!==null&&n>0&&n<100?n:null;};
+const norm=v=>String(v??'').trim().toLowerCase();
+const age=(p,now)=>now-p.stamp;
+function modelFor(r,col,line,side,sport=r.sport){
+ const key=Object.keys(fields).find(k=>fields[k][0]===col);
+ const projection=String(r.BTBTProjection??'').trim()===''?null:num(r.BTBTProjection);
+ const missing={model:null,modelSide:'',opposite:null,projection,pass:false};
+ if(!key || !['over','under'].includes(side))return missing;
+ const prefix=fields[key][1];
+ const target=num(r[col]??(key==='prizepicks'?r.PrizePicksPoint:null));
+ const stated=num(r[prefix+'Line']);
+ if([target,stated].some(v=>v!==null&&Math.abs(v-line)>.0001))return missing;
+ const dir=norm(r[prefix+'Side']),prob=pct(r[prefix+'Probability']);
+ missing.pass=dir==='pass'||norm(r[prefix+'Rating'])==='pass';
+ if(['under','over'].includes(dir)&&prob!==null)
+   return {...missing,modelSide:dir,model:dir===side?prob:null,opposite:dir!==side?prob:null};
+ const over=pct(r[prefix+'OverProbability']);
+ if(side==='over'&&over!==null)return {...missing,modelSide:side,model:over};
+ const under=pct(r[prefix+'UnderProbability']);
+ if(side==='under'&&under!==null)return {...missing,modelSide:side,model:under};
+ // NFL service reports Over in percent. Complement only a matched half-point line, where a push is impossible.
+ if(sport==='americanfootball_nfl'&&side==='under'&&dir==='pass'&&over!==null&&
+    ['prizepicks','underdog'].includes(key)&&target===line&&Number.isFinite(line)&&line%1===0.5)
+   return {...missing,modelSide:side,model:Number((100-over).toFixed(1))};
+ return missing;
+}
+function modelText(p){
+ if(p.model!==null)return p.side.toUpperCase()+' '+p.model.toFixed(1)+'%';
+ if(p.opposite!=null)return p.modelSide.toUpperCase()+' '+p.opposite.toFixed(1)+'%';
+ return '—';
+}
+const sourceRows=new WeakMap();
+function candidates(rows,platform,events,now=Date.now()/1000, research=false,sport,snapshot=false){
+ const f=fields[platform];if(!f)return [];
+ const times=new Map((events||[]).map(e=>[String(e.id),Date.parse(e.commence_time)/1000]));
+ const unique=new Map();
+ for(const r of rows||[]){
+  if(['goblin','demon'].includes(norm(r._platformSignals?.[f[0]]?.prizePicksVariant))||r.CurveOnly===true||r.IsAlternateMarket===true||r.PrizePicksIsAlternate===true||['goblin','demon'].includes(norm(r.PrizePicksVariant))||(!snapshot&&r.OddsStale===true)||r.BTBTRecommendationEligible===false)continue;
+  const s=r._platformSignals?.[f[0]], p=pct(s?.probability), line=num(s?.dfsLine), vegas=num(s?.marketLine), stamp=num(r.OddsFetchedAt), side=norm(s?.bestSide), eventId=String(r.event_id??''), start=times.get(eventId);
+  if(!s||s.available!==true||s.platformSideIsAvailable===false||s.sideUnavailable===true||!p||p<(research?50:52)||line===null||vegas===null||line<=0||vegas<=0||!['over','under'].includes(side)||!Number.isInteger(num(s.booksUsed))||num(s.booksUsed)<2||(!snapshot&&(!stamp||stamp>now+5||now-stamp>=60))||!eventId||!Number.isFinite(start)||start<=now||!r.Event||!r.Description||!r.Market)continue;
+  const edge=side==='over'?vegas-line:line-vegas;
+  if(edge < -0.001&&!research)continue;
+  // Existing BTBT +EV filter is a line/probability score, not actual entry EV.
+  const score=Math.max(0,edge)/vegas+(p/100-.5)*.6;
+  const value= edge>0.001&&score>=.02;
+  const estimate=modelFor(r,f[0],line,side,sport);
+  const key=JSON.stringify([eventId,norm(r.Description),norm(r.Market),side,line]);
+  const item={key,eventId,event:String(r.Event),player:String(r.Description),market:String(r.Market),side,line,vegas,p,...estimate,books:Number(s.booksUsed),ev:num(s.payoutEV),brain:s.brain===true,ben:edge>=-.001&&p>=52&&(s.brain===true||num(s.payoutEV)>=0.03),score,value,stamp,start,platform,edge,qualifies:edge>=-0.001&&p>=52,team:String(r.BTBTPlayerTeam||r.Team||r.team||r.PlayerTeam||r.player_team||""),home:String(r.home_team||r.HomeTeam||""),away:String(r.away_team||r.AwayTeam||"")};
+  sourceRows.set(item,r);const old=unique.get(key);if(!old||item.books>old.books||(item.books===old.books&&item.stamp>old.stamp))unique.set(key,item);
+ }
+ return [...unique.values()].sort((a,b)=>b.p-a.p||b.score-a.score||a.key.localeCompare(b.key));
+}
+function fresh(p,now=Date.now()/1000){return age(p,now)<60&&p.start>now&&age(p,now)>=-5;}
+function compatible(p,others,sameGame=false){return !others.some(q=>(!sameGame&&q.eventId===p.eventId)||norm(q.player)===norm(p.player));}
+function defaults(pool,n,sameGame=false){const result=[];for(const p of pool){if(compatible(p,result,sameGame))result.push(p);if(result.length===n)break;}return result;}
+function calc(picks,m){if(!picks.length||new Set(picks.map(x=>x.eventId).filter(Boolean)).size!==picks.filter(x=>x.eventId).length)return null;const p=picks.reduce((v,x)=>v*x.p/100,1);return {p, fair:1/p, american:p<=.5?Math.round(100*(1-p)/p):-Math.round(100*p/(1-p)),ev:Number.isFinite(m)&&m>1?p*m-1:null};}
+function gamePool(rows,platform,events,eventId,now=Date.now()/1000){return candidates(rows,platform,events,now,true).filter(p=>p.eventId===eventId);}
+function gameDefaults(pool,n,min=52){const eligible=pool.filter(p=>p.edge>=-0.001);return defaults([...eligible.filter(p=>p.p>=min),...eligible.filter(p=>p.p<min)],n,true);}
+function summarize(log,line,side){const values=(Array.isArray(log)?log:[]).map(g=>({value:num(g.value),label:g.date||[g.season,g.week?'W'+g.week:''].filter(Boolean).join(' '),opponent:g.opponent||''})).filter(g=>g.value!==null).slice(0,10);const outcomes=values.map(g=>({...g,result:g.value===line?'push':(side==='over'?g.value>line:g.value<line)?'hit':'miss'}));const wins=outcomes.filter(g=>g.result==='hit').length,pushes=outcomes.filter(g=>g.result==='push').length,losses=outcomes.length-wins-pushes;return {games:outcomes,wins,losses,pushes,rate:wins+losses?100*wins/(wins+losses):null,average:values.length?values.reduce((a,g)=>a+g.value,0)/values.length:null};}
+function grade(p){
+ return p>=60?'A+':p>=57?'A':p>=54?'A−':p>=53?'B':p>=52?'B−':'C';
+}
+const api={recentForm,propTitle,grade,modelFor,modelText,candidates,defaults,compatible,calc,fresh,gamePool,gameDefaults,summarize};
+if(typeof module==='object'&&module.exports){module.exports=api;return;}
+if(!root.document)return;
+const D=root.document,$=id=>D.getElementById(id);
+const el=(tag,text='',cls='')=>{const x=D.createElement(tag);x.className=cls;x.textContent=text;return x};
+const btn=(text,fn,cls='')=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b};
+const book=$('hubBook'),game=$('hubGame'),sort=$('hubSort'),body=$('hubBody'),msg=$('hubMessage'),menu=$('btMenu');
+let view='picks',board=null,pool=[];
+const fmt=x=>x.toFixed(1)+'%',market=p=>p.market.replace(/^(player|batter|pitcher)_/,'').replaceAll('_',' ');
+const desc=p=>p.player+' · '+p.side.toUpperCase()+' '+p.line+' '+market(p);
+const platformNames={prizepicks:'PrizePicks',underdog:'Underdog',dabble:'Dabble'};
+function offer(r,k){
+ const col=fields[k][0],s=r._platformSignals?.[col];
+ const line=num(r[col]??(k==='prizepicks'?r.PrizePicksPoint:null)??s?.dfsLine);
+ const matched=line!==null&&line===num(s?.dfsLine);
+ const valid=matched&&s.available===true&&!s.sideUnavailable&&s.platformSideIsAvailable!==false;
+ const model=fields[k][1];
+ const modelLine=num(r[model+'Line']);
+ const modelSide=modelLine===null||modelLine===line?norm(r[model+'Side']):'';
+ const side=valid?norm(s.bestSide):modelSide;
+ const p=valid&&['over','under'].includes(side)?pct(s.probability):null;
+ return {col,line,side,p,s:valid?s:null};
+}
+function trackerPick(r,k){
+ const {line,side,p,s}=offer(r,k);
+ if(line===null)return null;
+ const offered=norm(k==='prizepicks'?r.PrizePicksOutcome:'');
+ const fallback=['over','more'].includes(offered)?'over':['under','less'].includes(offered)?'under':'';
+ const outcome=['over','under'].includes(side)?side:fallback;
+ if(!['over','under'].includes(outcome))return null;
+ const stamp=num(r.OddsFetchedAt);
+ const eventId=String(r.event_id??'');
+ const event=board?.starts.get(eventId)??Date.parse(r.commence_time)/1000;
+ return {sport:board?.sport||r.sport||(typeof selectedSport==='string'?selectedSport:''),game_date:board?.date||(typeof dateInput!=='undefined'?dateInput?.value:null),player:r.Description,event:r.Event,market:r.Market,platform:k,line,outcome,eventId,stamp,start:event,stale:r.OddsStale===true,p:s&&outcome===side?p:null};
+}
+function trackerStatus(p,now){
+ if(p.changed)return 'Line or side changed';
+ if(!pct(p.p))return 'No Vegas estimate for this line';
+ if(Number.isFinite(p.start)&&p.start<=now)return 'Game started';
+ if(p.stale)return 'Cached odds marked stale';
+ if(!p.stamp||!Number.isFinite(p.stamp))return 'Odds time unknown';
+ if(p.stamp>now+5)return 'Check device clock';
+ if(now-p.stamp>=60)return 'Odds over 60s old';
+ if(!p.eventId)return 'Game ID unknown';
+ if(!Number.isFinite(p.start))return 'Game time unknown';
+ return '';
+}
+function trackerEstimate(picks,now=Date.now()/1000){
+ if(!picks.length)return '';
+ const first=picks[0];
+ if(picks.length===1){
+   const state=trackerStatus(first,now);
+   if(!pct(first.p))return state+' · % unavailable';
+   if(!state)return 'Vegas win ≈ '+fmt(first.p);
+   const suffix=state==='Game started'?'':' · Refresh data';
+   return 'Last Vegas '+fmt(first.p)+' · '+state+suffix;
+ }
+ const sharedGame=new Set(picks.map(p=>p.eventId)).size!==picks.length;
+ const states=picks.map(p=>trackerStatus(p,now));
+ const reason=states.find(x=>x&&x!=='Odds over 60s old'&&x!=='Cached odds marked stale');
+ if(reason)return reason+' · combined % unavailable · Review picks';
+ if(new Set(picks.map(p=>norm(p.player))).size!==picks.length)return 'Repeated player · combined % unavailable';
+ const estimate=picks.reduce((total,p)=>total*(p.p/100),1)*100;
+ const display=estimate<0.01?'<0.01%':'≈ '+estimate.toFixed(2)+'%';
+ return (states.some(Boolean)?'Last all-hit estimate '+display+' · Refresh odds':'All hit '+display)+(sharedGame?' · Same game · assumes independence, correlation ignored':' · assumes independence');
+}
+root.btTrackerPick=trackerPick;
+root.btTrackerEstimate=trackerEstimate;
+const trackerRows=new WeakMap();
+root.btBindTrackerRow=(tr,r)=>{
+ trackerRows.set(tr,r);
+ syncRow(tr,r);
+};
+function syncRow(tr,r){
+ const p=trackerPick(r,book.value);
+ tr.dataset.pickKey=p?getPickTrackerKey(p):'';
+ tr.classList.toggle('tracker-selected',!!p&&isPickSelected(p));
+}
+root.btSyncSelections=()=>{
+ D.querySelectorAll('#hubBody .pickrow').forEach(row=>lineActions.get(row)?.());
+ D.querySelectorAll('#results tr[data-pick-key]').forEach(tr=>{
+ const r=trackerRows.get(tr);if(r)syncRow(tr,r);
+ });
+};
+function refreshTrackerOdds(){
+ const picks=root.pickTracker?.selections;
+ if(!picks?.size)return;
+ const platform=picks.values().next().value.platform;
+ const updated=new Map(),seen=new Set();
+ const identity=(id,market,player)=>JSON.stringify([id,market,player]);
+ for(const row of board.rows){
+   const id=String(row.event_id??'');
+   seen.add(identity(id,row.Market,row.Description));
+   const n=trackerPick(row,platform);
+   if(!n)continue;
+   const key=getPickTrackerKey(n);
+   const prev=updated.get(key);
+   if(!prev||(!prev.p&&n.p)||(n.p&&n.stamp>prev.stamp))updated.set(key,n);
+ }
+ for(const [key,p] of picks){
+   if(p.sport!==board.sport||p.game_date!==board.date)continue;
+   const n=updated.get(key);
+   if(n&&n.eventId===p.eventId){
+     Object.assign(p,{p:n.p,stamp:n.stamp,start:n.start,stale:n.stale,changed:false});
+   }else if(p.eventId&&seen.has(identity(p.eventId,p.market,p.player))){
+     p.p=null;p.changed=true;
+   }
+ }
+ showTrackerEstimate();
+}
+function reviewSlip(){
+ const dialog=$('manualSlip'),out=$('manualPicks');
+ const picks=[...root.pickTracker.selections.values()];
+ if(!picks.length){if(dialog.open)dialog.close();return}
+ out.replaceChildren();
+ for(const p of picks){
+   const block=el('div','','manualLeg');
+   const label=p.player+' · '+p.outcome.toUpperCase()+' '+p.line+' '+market(p);
+   const remove=btn('Remove',()=>{togglePickTrackerSelection(p);reviewSlip()});
+   remove.setAttribute('aria-label','Remove '+label);
+   block.append(el('strong',label),el('small',p.event+' · '+platformNames[p.platform]),el('span',trackerEstimate([p])),remove);
+   out.append(block);
+ }
+ $('manualTotal').textContent=trackerEstimate(picks);
+ $('copyStatus').textContent='';
+ if(!dialog.open)dialog.showModal();
+}
+$('copyManual').onclick=async()=>{
+ const picks=[...root.pickTracker.selections.values()];
+ if(!picks.length)return;
+ const lines=[platformNames[picks[0].platform],...picks.map(p=>p.player+' · '+p.outcome.toUpperCase()+' '+p.line+' '+market(p)+' · '+p.event)];
+ const text=lines.join('\n'),status=$('copyStatus');
+ try{await navigator.clipboard.writeText(text);status.textContent=' Copied'}
+ catch{const box=el('textarea');box.readOnly=true;box.value=text;status.replaceChildren(box);box.select()}
+};
+$('reviewPicks').onclick=reviewSlip;
+$('manualClose').onclick=()=>$('manualSlip').close();
+function showTrackerEstimate(){
+ if(!root.pickTracker?.selections.size)return;
+ const legs=[...root.pickTracker.selections.values()];
+ const total=trackerEstimate(legs);
+ if($('trackerEstimate').textContent!==total)$('trackerEstimate').textContent=total;
+ if($('manualSlip').open){
+   $('manualTotal').textContent=total;
+   D.querySelectorAll('#manualPicks .manualLeg span').forEach((span,i)=>{if(legs[i])span.textContent=trackerEstimate([legs[i]])});
+ }
+}
+let openQuote=null;
+function notice(id,text){
+ const box=$(id);
+ if(box.textContent!==text)box.textContent=text;
+ box.hidden=!text;
+}
+function updateAge(now=Date.now()/1000){
+ let text='';
+ if(board){
+   const {oldest,unknown,stale,firstStart}=board;
+   if(firstStart<=now)text='A game has started. These are pregame lines. Refresh to check availability.';
+   else if(stale||now-oldest>=60)text='Odds may have changed. Showing the last update'+(Number.isFinite(oldest)?' from '+board.timeLabel:'')+'. Use Refresh Data to check again.';
+   else if(unknown)text='Some odds have no verified update time. Refresh to check the latest lines.';
+ }
+ notice('oddsNotice',text);
+ if(openQuote&&sheetDialog.open){
+   const q=openQuote;
+   const warning=q.start<=now?'Game started. Showing pregame data.':
+    q.stale||!q.stamp||q.stamp>now+5||now-q.stamp>=60?'Odds may have changed. Refresh the board to check this line.':'';
+   notice('sheetNotice',warning);
+ }
+}
+function tickOdds(){updateAge();showTrackerEstimate()}
+setInterval(tickOdds,1000);
+D.addEventListener('visibilitychange',()=>{if(!D.hidden)tickOdds()});
+let reportRequest=null,returnCards=false;
+function cancelReport(){
+ reportRequest?.abort();reportRequest=null;
+ root._ncaabProfileRequestId=(root._ncaabProfileRequestId||0)+1;
+}
+function recentForm(log,line,side){
+ const clean=(Array.isArray(log)?log:[]).filter(g=>g&&typeof g.value!=='boolean'&&String(g.value??'').trim()!==''&&num(g.value)!==null);
+ if(clean.every(g=>Number.isFinite(Date.parse(g.date))))clean.sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
+ else if(clean.every(g=>num(g.season)!==null&&num(g.week)!==null))clean.sort((a,b)=>b.season-a.season||b.week-a.week);
+ const form=summarize(clean,line,side);
+ form.games.reverse();
+ return form;
+}
+function propTitle(sport,key){
+ const names={player_rush_yds:'Rushing yards',player_pass_yds:'Passing yards',player_reception_yds:'Receiving yards',player_points:'Points',player_rebounds:'Rebounds',player_assists:'Assists'};
+ const label=names[key]||(typeof SPORT_MARKETS!=='undefined'&&SPORT_MARKETS[sport]?.[key]);
+ return label||String(key||'Player prop').replace(/^(player|batter|pitcher)_/,'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+}
+function prepareCard(row,k,sport,line,side,canReport){
+ const title=propTitle(sport,row.Market);
+ const league=String(sport).split('_').pop().toUpperCase();
+ $('formLeague').textContent=[league,platformNames[k]].filter(Boolean).join('   /   ');
+ const eventNode=$('formEvent');
+ eventNode.textContent=row.Event||row.event_title||'';
+ const teams=row.away_team&&row.home_team?[row.away_team,row.home_team]:String(row.Event||row.event_title||'').split(/\s+(?:vs\.?|@|at)\s+/i);
+ const logos=el('div','','btMatchLogos');
+ for(const team of teams){if(!team)continue;const url=getTeamLogoUrl(team);if(url&&/^https?:\/\//i.test(url)){const img=D.createElement('img');img.src=url;img.alt=team+' logo';img.onerror=()=>img.remove();logos.append(img)}}
+ if(logos.childElementCount)eventNode.prepend(logos);
+ $('formLine').textContent=line===null?'Line unavailable':(['over','under'].includes(side)?side[0].toUpperCase()+side.slice(1)+' ':'Line ')+line;
+ $('formHits').textContent='';
+ $('formPlot').replaceChildren();
+ $('formCaption').textContent=canReport?'Loading recent games…':'';
+ $('formCaption').hidden=!canReport;
+ const tabs=$('formMarkets');
+ tabs.replaceChildren();
+ const choices=new Map();
+ if(row.event_id&&row.Description)for(const r of board?.rows||[]){
+   if(String(r.event_id)!==String(row.event_id)||norm(r.Description)!==norm(row.Description)||!r.Market||choices.has(r.Market))continue;
+   if(r.CurveOnly||r.IsAlternateMarket||(k==='prizepicks'&&(r.PrizePicksIsAlternate||['goblin','demon'].includes(norm(r.PrizePicksVariant)))))continue;
+   const next=offer(r,k);
+   if(next.line===null||!['over','under'].includes(next.side))continue;
+   choices.set(r.Market,r);
+ }
+ choices.set(row.Market,row);
+ for(const [key,r] of choices){
+   const b=btn(propTitle(sport,key),()=>{
+    if(r===row)return;
+    showDetail(r,returnCards);
+    tabs.querySelector?.('[aria-pressed=true]')?.focus?.({preventScroll:true});
+   });
+   b.setAttribute('aria-pressed',String(r===row));
+   tabs.append(b);
+ }
+ const active=tabs.querySelector?.('[aria-pressed=true]');
+ tabs.scrollLeft=active?Math.max(0,active.offsetLeft-tabs.offsetLeft-8):0;
+ $('formPlot').setAttribute('aria-label',title+' · '+$('formLine').textContent);
+}
+function drawForm(log,line,side,season=''){
+ const form=recentForm(log,line,side),games=form.games;
+ const plot=$('formPlot'),caption=$('formCaption');
+ plot.replaceChildren();caption.hidden=false;
+ if(!games.length){caption.textContent='No recorded games for this prop.';return}
+ const hits=form.wins+' of '+games.length+' hits'+(form.pushes?' · '+form.pushes+' push'+(form.pushes===1?'':'es'):'');
+ $('formHits').textContent=hits;
+ const values=games.map(g=>g.value),min=Math.min(0,line,...values),max=Math.max(0,line,...values);
+ const pos=v=>100*(v-min)/Math.max(1,max-min);
+ const area=el('div','','formArea');
+ const threshold=el('div','','formThreshold');
+ threshold.style.bottom=pos(line)+'%';
+ const base=pos(0);
+ for(const g of games){
+   const col=el('div','','formColumn '+g.result);
+   const bar=el('div','','formBar'),label=el('b',String(g.value));
+   const pct=pos(g.value);
+   bar.style.bottom=Math.min(base,pct)+'%';
+   bar.style.height=Math.abs(pct-base)+'%';
+   label.style.bottom=Math.max(base,pct)+'%';
+   const info=[g.label,g.opponent,g.value,g.result].filter(n=>n!==''&&n!=null).join(' · ');
+   col.title=info;col.setAttribute('role','img');col.setAttribute('aria-label',info);
+   col.append(bar,label);area.append(col);
+ }
+ area.append(threshold);
+ const axis=el('div','','formAxis');
+ axis.append(el('span',games.length>1?'Oldest':''),el('span','Last '+games.length+(games.length===1?' game':' games')+' · Avg '+Number(form.average.toFixed(1))),el('span','Latest'));
+ plot.append(area,axis);
+ caption.textContent=(season?season+' · ':'')+'Mint = hit · Slate = miss'+(form.pushes?' · Gold = push':'')+'. Dashed line = selected prop.';
+}
+
+async function nbaReport(row,line,side,controller){
+ const current=()=>reportRequest===controller&&!controller.signal.aborted;
+ $('reportSummary').querySelectorAll('.nfl-edge-summary').forEach(n=>n.remove());
+ for(const id of ['edgeKeyPoints','edgeGameLogChart','edgeGameLogTable','edgeMatchupTable','edgeDetailsTable'])$(id).replaceChildren();
+ $('edgeFlag').textContent='NBA · Recent form';
+ const client=root.supabaseClient||root.supabase;
+ const {data:{session}}=await client.auth.getSession();
+ if(!current())return;
+ if(!session?.access_token)throw Error('Sign in required');
+ const params=new URLSearchParams({player:row.Description,market:row.Market});
+ const start=board?.starts.get(String(row.event_id));
+ if(Number.isFinite(start))params.set('before',new Date(start*1000).toISOString());
+ const url=root.API_BASE+'/api/nba/player-history?'+params;
+ const res=await fetch(url,{signal:controller.signal,headers:{Authorization:'Bearer '+session.access_token}});
+ if(!res.ok)throw Error('History unavailable');
+ const result=await res.json();
+ if(!current())return;
+ const games=(result.game_log||[]).slice(0,10);
+ const table=(id,...values)=>{
+   const tr=el('tr');
+   for(const v of values)tr.append(el('td',String(v)));
+   $(id).append(tr);
+ };
+ const key=text=>$('edgeKeyPoints').append(el('li',text));
+ const record=list=>{
+   const f=summarize(list,line,side);
+   return f.wins+' hits · '+f.losses+' misses'+(f.pushes?' · '+f.pushes+' push':'')+' · Avg '+f.average.toFixed(1);
+ };
+ const prop=propTitle('basketball_nba',row.Market);
+ table('edgeDetailsTable','Market',prop+' · '+side.toUpperCase()+' '+line);
+ table('edgeDetailsTable','Vegas no-vig',row.NoVigWinProb==null?'Unavailable':Number(row.NoVigWinProb).toFixed(1)+'%');
+ table('edgeDetailsTable','NBA model','No independent forecast');
+ if(!games.length){
+   const msg=result.status==='unsupported_market'?'No game log for this stat.':result.status==='ambiguous_player'?'Player identity needs review. History is unavailable.':'No verified game history for this player yet.';
+   key(msg);$('formCaption').textContent=msg;$('edgeGameLogChart').textContent=msg;
+   table('edgeMatchupTable','Recent meetings',msg);return;
+ }
+ row._form(games);
+ key('Last '+games.length+' · '+record(games));
+ if(games.length>5)key('Last 5 · '+record(games.slice(0,5)));
+ key('Latest game '+games[0].date+' · Historical results at this line');
+ $('edgeGameLogChart').textContent=prop+' · '+side.toUpperCase()+' '+line+' · Newest first';
+ table('edgeGameLogTable','Date / opponent','Min','Stat','Result');
+ for(const g of games)table('edgeGameLogTable',g.date+' · '+g.opponent,g.minutes==null?'—':Math.round(g.minutes),g.value,summarize([g],line,side).games[0].result);
+ const teams=String(row.Event||'').split(/\s+(?:vs\.?|@|at)\s+/i);
+ const team=norm(row.player_team||games[0].team);
+ const opp=teams.length===2&&teams.some(t=>norm(t)===team)?teams.find(t=>norm(t)!==team):null;
+ const meetings=opp?games.filter(g=>norm(g.opponent)===norm(opp)):[];
+ table('edgeMatchupTable','Game',row.Event||'—');
+ table('edgeMatchupTable','Opponent',opp||'Unconfirmed');
+ table('edgeMatchupTable','Meetings in last '+games.length,meetings.length?record(meetings):opp?'No meetings in sample':'Unavailable');
+ table('edgeDetailsTable','History','ESPN · completed games with minutes played');
+}
+
+function connectReport(row,k){
+ cancelReport();
+ const {line,side,p,s}=offer(row,k);
+ const sport=board?.sport||(typeof selectedSport==='string'?selectedSport:'');
+ const supported=['basketball_nba','americanfootball_nfl','americanfootball_ncaaf','basketball_ncaab','baseball_mlb'].includes(sport);
+ const canReport=supported&&line!==null&&['over','under'].includes(side);
+ prepareCard(row,k,sport,line,side,canReport);
+ const note=$('profileStatus'),add=$('sheetAdd');
+ const pick=trackerPick(row,k);
+ openQuote={start:board?.starts.get(String(row.event_id)),stamp:num(row.OddsFetchedAt),stale:row.OddsStale===true};
+ notice('sheetNotice','');
+ const buttons=Array.from(D.querySelectorAll('#playerSheet [data-edge-tab]'));
+ const panels=Array.from(D.querySelectorAll('#playerSheet .edge-tab-panel'));
+ const activate=key=>{
+  for(const b of buttons)b.setAttribute('aria-pressed',String(key===b.dataset.edgeTab));
+  for(const panel of panels){panel.hidden=panel.id!=='edgeTab-'+key;panel.classList.toggle('active',!panel.hidden)}
+  sheetDialog.scrollTop=0;
+ };
+ $('edgeProfileModal').hidden=true;
+ $('edgeFlag').hidden=true;
+ $('reportSummary').hidden=true;
+ note.textContent=!supported?'Sport-specific reports are unavailable for this sport.':!canReport?'A supported platform line and side are required for this report.':'';
+ const load=$('loadReport');
+ load.hidden=!canReport;
+ let started=false,loadLog=null;
+ async function report(){
+  if(started||!canReport)return;
+  started=true;load.hidden=true;note.textContent='';
+  $('formCaption').textContent='Loading recent games…';
+  const controller=reportRequest=new AbortController();
+  const timeout=setTimeout(()=>controller.abort("timeout"),10000);
+  $('edgeProfileModal').hidden=false;$('edgeFlag').hidden=false;$('reportSummary').hidden=false;
+  const data={...row,
+   _form:(games,season)=>{if(controller===reportRequest&&!controller.signal.aborted)drawForm(games,line,side,season)},
+   _formError:()=>{if(controller===reportRequest){$('formCaption').textContent='Game history unavailable.';started=false;load.hidden=false}},
+   _registerLog:fn=>{loadLog=fn},_reportPlatform:k,_reportLine:line,BestNoVigSide:side,bestNoVigSide:side,Outcome:side,
+   NoVigWinProb:p,NoVigProb:p,NoVigBooksUsed:s?.booksUsed,_canonicalNoVig:s,_brainPlay:s?.brain,_fireLevel:s?.fireLevel};
+  try{
+    if(sport==='basketball_nba')await nbaReport(data,line,side,controller);else await openEdgeProfile(data,{signal:controller.signal,sport});
+    if(loadLog&&!controller.signal.aborted)await loadLog(controller.signal);
+    if(controller.signal.aborted)throw Error('Stopped');
+  }catch(err){
+    if(controller!==reportRequest)return;
+    $('formCaption').textContent='Game history unavailable.';
+    note.textContent='Report unavailable. Try again or compare lines.';
+    for(const id of ['edgeGameLogChart','edgeGameLogTable','edgeDetailsTable','edgeMatchupTable'])$(id).replaceChildren();
+    $('reportSummary').hidden=true;$('edgeFlag').hidden=true;
+    started=false;load.hidden=false;
+  }finally{clearTimeout(timeout)}
+ }
+ for(const b of buttons){
+  const tab=b.dataset.edgeTab;
+  b.hidden=!canReport&&!['summary','compare'].includes(tab);
+  b.onclick=()=>{activate(tab);if(tab!=='compare'&&tab!=='summary')report();
+  };
+ }
+ activate('summary');
+ load.onclick=report;
+ if(canReport)report();
+ function label(){
+  add.disabled=!pick||!s||!p;
+  add.textContent=add.disabled?'No supported pick for '+platformNames[k]:
+   (isPickSelected(pick)?'Remove from tracker slip':'Add to tracker slip')+' · '+platformNames[k]+' '+side.toUpperCase()+' '+line;
+ }
+ label();
+ add.onclick=()=>{if(!add.disabled){togglePickTrackerSelection(pick);label()}};
+}
+root.btShowDetail=showDetail;
+function detailButton(row){
+ const b=btn('Details',e=>{e.stopPropagation();showDetail(row)},'playerDetail');
+ b.setAttribute('aria-haspopup','dialog');
+ b.setAttribute('aria-label','Details for '+row.Description);
+ return b;
+}
+root.btDetailButton=detailButton;
+const sheetDialog=$('playerSheet');
+function closeDetails(){cancelReport();if(sheetDialog.open)sheetDialog.close()}
+sheetDialog.onclose=()=>{
+ if(sheetDialog.open)return;
+ cancelReport();
+ if(returnCards){returnCards=false;renderCardViewModal()}
+};
+$('sheetClose').onclick=closeDetails;
+sheetDialog.onclick=e=>{
+ if(e.target!==sheetDialog)return;
+ const r=sheetDialog.getBoundingClientRect();
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeDetails();
+};
+function showDetail(row,cards=false){
+ returnCards=cards;
+ const quick=$('quickStats');
+ const out=$('sheetData');
+ $('sheetName').textContent=String(row.Description||'Player details');
+ out.replaceChildren();quick.replaceChildren();
+ const stamp=num(row.OddsFetchedAt);
+ quick.append(el('p',stamp&&!row.OddsStale?'Odds retrieved '+new Date(stamp*1000).toLocaleTimeString()+' · Verify before use.':'Freshness unverified. Refresh odds before use.'));
+ const names={prizepicks:'PrizePicks',underdog:'Underdog',dabble:'Dabble'};
+ for(const platform of [book.value,...Object.keys(fields).filter(k=>k!==book.value)]){
+   const {col,line,s}=offer(row,platform);
+   const box=el('div','','breakdown'+(platform===book.value?' featured':''));
+   box.append(el('strong',names[platform]+' · '+(line===null?'No line':'Line '+line)));
+   const side=norm(s?.bestSide);
+   if(line!==null && (s?.sideUnavailable||s?.platformSideIsAvailable===false)){
+     box.append(el('p','Preferred side unavailable.'));
+   }else if(line!==null && s?.available && ['over','under'].includes(side)){
+     const v=pct(s.probability),model=modelFor(row,col,line,side,board?.sport);
+     const pair=el('div','','duo');
+     const vegasTile=el('div'),modelTile=el('div','',model.opposite!=null?'against':'');
+     vegasTile.append(el('small','Vegas no-vig'),el('span',v===null?'—':side.toUpperCase()+' '+fmt(v)));
+     modelTile.append(el('small','Ben’s model'));
+     modelDisplay(modelTile,{...model,side});
+     pair.append(vegasTile,modelTile);
+     box.append(pair,el('small','Vegas line '+(s.marketLine??'—')+' · '+(s.booksUsed??0)+' books'));
+     if(model.opposite!=null)box.append(el('small','The model favors the other side.'));
+     else if(model.model!=null&&v!=null){
+       const gap=model.model-v;
+       box.append(el('small','Model minus Vegas '+(gap>0?'+':'')+gap.toFixed(1)+' percentage points'));
+     }
+   }else if(line!==null){
+     const side=norm(row[fields[platform][1]+'Side']);
+     const m=modelFor(row,col,line,side,board?.sport);
+     const info=el('div');info.append(el('small','Ben’s model'));
+     modelDisplay(info,{...m,side});box.append(info,el('small','Vegas unavailable'));
+   }
+   if(platform===book.value)quick.append(box.cloneNode(true));
+   out.append(box);
+ }
+ const books=[['Fanduel','FanDuel'],['DraftKings','DraftKings'],['BetMGM','BetMGM'],['Fanatics','Fanatics'],['Caesars','Caesars'],['BetRivers','BetRivers'],['HardRock','Hard Rock']];
+ let count=0;
+ for(const [key,name] of books){
+   const n=num(row[key+'Point']);
+   if(n===null)continue;
+   if(!count++)out.append(el('strong','Sportsbook lines'));
+   const bar=el('div','','bookRow');bar.append(el('span',name),el('strong',String(n)));out.append(bar);
+ }
+ out.append(el('p','A dash means no matching estimate was available. Estimates don’t guarantee outcomes.'));
+ connectReport(row,book.value);
+ if(!sheetDialog.open)sheetDialog.showModal();
+ updateAge();
+ sheetDialog.scrollTop=0;
+ const strip=$('formMarkets'),active=strip.querySelector?.('[aria-pressed=true]');
+ if(active&&active.offsetWidth)strip.scrollLeft=Math.max(0,active.offsetLeft-strip.offsetLeft-6);
+}
+const lineActions=new WeakMap();
+function bindLine(row,node,p){
+ const source=sourceRows.get(p);
+ const pick=trackerPick(source,p.platform);
+ const action=btn('',toggle,'quickSelect');
+ function sync(){
+  const selected=!!pick&&isPickSelected(pick);
+  action.textContent=selected?'✓ Selected':'Select line';
+  action.setAttribute('aria-pressed',String(selected));
+  action.setAttribute('aria-label',(selected?'Remove ':'Add ')+desc(p)+' · '+platformNames[p.platform]);
+  row.classList.toggle('inDraft',selected);
+ }
+ function toggle(){
+  if(!pick||(!isPickSelected(pick)&&(p.start<=Date.now()/1000||pick.line!==p.line||pick.outcome!==p.side||pick.platform!==book.value))){
+    msg.textContent='This line is unavailable or has changed. Refresh odds before selecting.';return;
+  }
+  togglePickTrackerSelection(pick);
+  sync();
+ }
+ row.onclick=e=>{
+   if(e.target.closest('button,a,input,select,textarea')||root.getSelection?.()?.toString())return;
+   toggle();
+ };
+ node.append(action,detailButton(source));
+ lineActions.set(row,sync);
+ sync();
+}
+$('toggleControls').onclick=()=>{
+ const c=$('propControls'),b=$('toggleControls');
+ c.hidden=!c.hidden;
+ b.textContent=c.hidden?'Show filters':'Hide filters';
+ b.setAttribute('aria-expanded',String(!c.hidden));
+};
+function modelDisplay(node,p){
+ const text=modelText(p);
+ if(text!=='—')node.append(el('span',text));
+ if(p.projection!=null)node.append(el('span','Proj. '+p.projection,'projection'));
+ if(p.pass)node.append(el('span','PASS','passFlag'));
+ if(text==='—'&&!p.pass)node.append(el('span',p.projection==null?'No model data':'No line probability','unpriced'));
+}
+function stat(p,vegas){
+ const node=el('div','','stat'+(vegas?' vg':p.opposite!=null?' diff':''));
+ node.append(el('small',vegas?'Vegas no-vig':'Ben’s model'));
+ if(vegas)node.append(el('span',p.side.toUpperCase()+' '+fmt(p.p)));
+ else modelDisplay(node,p);
+ return node;
+}
+const opener=$('propOpen'),phone=$('phoneProps');
+opener.onclick=phone.onclick=()=>go('picks');
+function markBook(){
+ D.querySelectorAll('[data-book]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.book===book.value)));
+ D.querySelectorAll('#results td[data-column]').forEach(td=>td.classList.toggle('btFocus',td.dataset.column===fields[book.value][0]));
+ $('bookHelp').textContent=view==='props'?'Tap a row to track it on the selected platform. Use Details to see the model.':'Vegas uses no-vig odds. Proj. is the predicted stat. PASS means no model recommendation.';
+}
+root.btUseBook=k=>{if(book.value!==k){book.value=k;markBook();reset();root.btSyncSelections()}};
+D.querySelectorAll('[data-book]').forEach(b=>b.onclick=()=>{
+ if(b.dataset.book===book.value)return;
+ if(typeof setPickTrackerPlatform==='function')setPickTrackerPlatform(b.dataset.book);
+ else root.btUseBook(b.dataset.book);
+});
+root.btModelCell=(r,col,signal,td)=>{
+ td.classList.toggle('btFocus',col===fields[book.value][0]);
+};
+function drawer(open){
+ $('rail').classList.toggle('reveal',open);$('veil').hidden=!open;menu.setAttribute('aria-expanded',String(open));
+ if(open)$('rail').querySelector('button').focus();
+}
+menu.onclick=()=>drawer(true);
+root.addEventListener('resize',()=>{if(root.innerWidth>920)drawer(false)});
+$('veil').onclick=()=>drawer(false);
+D.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('veil').hidden){drawer(false);menu.focus()}});
+// Keep data changes separate from the selected navigation destination.
+function showSelectedView(){
+ const activePanel = view==='picks' ? 'research' : view;
+ D.querySelectorAll('[data-view]').forEach(panel=>{panel.hidden=panel.dataset.view!==activePanel});
+}
+function go(next){
+ if(next==='slip')next='picks';
+ if(next==='tools')next='account';
+ closeDetails();
+
+ drawer(false);
+ if(next==='lines'||next==='dk'){$(next==='lines'?'openGameLinesBtn':'openDkOptimizerBtn').click();return}
+ if(next==='tracker'){$('openPickTrackerBtn').click();return}
+ view=next;
+ const group=['props','picks'].includes(view);
+ opener.classList.toggle('current',group);
+ $('propWorkspace').hidden=$('platformPanel').hidden=!group;
+ phone.textContent=view==='picks'?'Quick Picks':'Player Props';
+ markBook();
+ showSelectedView();
+ D.querySelectorAll('[data-go]').forEach(n=>n.dataset.go===next?n.setAttribute('aria-current','page'):n.removeAttribute('aria-current'));
+ render();
+ root.scrollTo(0,0);
+}
+D.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+function eligible(p){return p.edge>=-.001&&(game.value||p.p>=52)}
+function reset(){
+ pool=board?candidates(board.rows,book.value,board.events,board.loadedAt,true,board.sport,true).filter(p=>!game.value||p.eventId===game.value):[];
+ render();
+}
+book.onchange=game.onchange=reset;
+sort.onchange=render;
+function setBoard(rows,sport,date,events){
+ const loadedAt=Date.now()/1000;
+ const starts=new Map((events||[]).map(e=>[String(e.id),Date.parse(e.commence_time)/1000]));
+ let oldest=Infinity,unknown=false,stale=false,firstStart=Infinity;
+ for(const row of rows){
+   const stamp=num(row.OddsFetchedAt),start=starts.get(String(row.event_id));
+   if(!stamp||stamp<=0||stamp>loadedAt+5)unknown=true;
+   else oldest=Math.min(oldest,stamp);
+   if(row.OddsStale===true)stale=true;
+   if(start>loadedAt)firstStart=Math.min(firstStart,start);
+ }
+ const timeLabel=Number.isFinite(oldest)?new Date(oldest*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'';
+ board={rows,sport,date,events,starts,loadedAt,oldest,unknown,stale,firstStart,timeLabel};
+ updateAge(loadedAt);
+ const ids=new Map(rows.filter(r=>r.event_id&&r.Event).map(r=>[String(r.event_id),r.Event]));
+ const old=game.value;
+ game.replaceChildren(new Option('All loaded games',''));
+ for(const [key,label] of ids)game.add(new Option(label,key));
+ game.value=ids.size===1?[...ids.keys()][0]:ids.has(old)?old:'';
+ refreshTrackerOdds();
+ // Publishing the shared rows must never navigate away from the selected view.
+ reset();
+}
+function clear(){
+ closeDetails();board=null;pool=[];openQuote=null;updateAge();game.replaceChildren(new Option('All loaded games',''));render();
+}
+$('hubRefresh').onclick=()=>{
+ const b=$('refreshBtn');
+ if(!board||b.disabled){go('props');return}
+ b.click();
+};
+function field(t,h){
+ const x=el('div',t);
+ if(h)x.append(el('span',h,'muted'));
+ return x;
+}
+function ranking(){
+ let list=pool.filter(p=>p.p>=52&&eligible(p));
+ if(sort.value==='ben')list=list.filter(p=>p.ben);
+ if(sort.value==='top')list=pool;
+ if(sort.value==='score')list=list.filter(p=>p.value).sort((a,b)=>b.score-a.score);
+ if(sort.value==='ev')list=list.filter(p=>p.ev>0).sort((a,b)=>b.ev-a.ev);
+ const note={ben:'Brain signal or estimated single-leg EV of at least +3%. Requires 52% or higher and a matching or better line.',top:'Highest no-vig estimates from 50% up. Research rows may have worse lines or fall below 52%.',score:'Line advantage and probability combined into a score. Higher is better.',ev:'Positive returns only where the platform supplies a payout estimate. This is a single-leg estimate.'};
+ body.append(el('p',note[sort.value]));
+ const guide=el('details','','gradeGuide');
+ guide.append(el('summary','How ranks and grades work'),el('p','Rank follows your selected sort. Grades use the unrounded Vegas no-vig probability for each prop. They measure probability only. A high grade can still have a poor payout.'),el('p','A+ ≥60% · A ≥57% · A− ≥54% · B ≥53% · B− ≥52% · C below 52%. Brain and positive payout EV are shown separately.'));
+ body.append(guide);
+ if(!pool.length){body.append(el('p','No current estimates. Check your games, platform and start times, then refresh.'));return}
+ if(!list.length){
+  body.append(el('p',sort.value==='ev'?'No positive payout estimates available here. Try Line value.':'No qualifying picks for this filter. Try Top 10 or another platform.'),
+    btn('Show Top 10',()=>{sort.value='top';render()}));return
+ }
+ const sheet=el('div','','sheet'),head=el('div','','pickrow head');
+ for(const name of ['Player / Game','Prop','Vegas line','Vegas no-vig','Ben’s model','Signal'])head.append(el('div',name));
+ sheet.append(head);
+ list.slice(0,10).forEach((p,i)=>{
+  const row=el('div','','pickrow');
+  let badge=p.edge<-.001?'Worse line · research':p.p<52?'Under 52% · research':p.value?'Line value':'Matched line';
+  if(sort.value==='score')badge='Score '+(p.score*100).toFixed(2);
+
+  const actions=el('div');actions.append(el('span',badge,'lineSignal'));
+  if(p.brain)actions.append(el('span','🧠 Brain','signalTag brainTag'));
+  if(p.ev>0)actions.append(el('span',p.ev<.0005?'EV +<0.1%':'EV +'+fmt(p.ev*100),'signalTag evTag'));
+  const name=el('div','','rankedName'),rank=el('span','#'+(i+1),'rankTag'+(i===0?' first':''));
+  name.append(rank,field(p.player,p.event));
+  const prob=stat(p,true),level=grade(p.p),chip=el('span',level,'gradeTag grade'+level[0]);
+  chip.setAttribute('aria-label','Vegas probability grade '+level);
+  prob.append(chip);
+  row.append(name,field(p.side.toUpperCase()+' '+p.line,market(p)),field(String(p.vegas),p.books+' books'),prob,stat(p,false),actions);
+  bindLine(row,actions,p);
+  sheet.append(row);
+ });
+ body.append(sheet,el('p','Showing '+Math.min(10,list.length)+' of '+list.length+' supported lines. Estimates can change.') );
+}
+function render(){
+ // Only draw pick cards when the user has requested them.
+ if(view!=='picks'){body.replaceChildren();return}
+ body.replaceChildren();$('hubTitle').textContent='Quick Picks';
+ $('hubFilters').hidden=!board;
+ if(!board){
+  if(typeof currentController!=='undefined' && currentController && !currentController.signal.aborted){
+   msg.textContent='Updating odds…';
+   
+   return;
+  }
+  msg.textContent='';
+  const intro=el('div','','intro');
+  intro.append(el('strong','Start with a matchup'),el('p','Choose a sport and a game, then tap Load Data to rank player props and build a slip.'));
+  body.append(intro);return
+ }
+ msg.textContent=board.date+' · '+platformNames[book.value]+' · Select a line to add it to your tracker.';
+ ranking();
+}
+
+function finishLoad(){
+ showSelectedView();
+ if(board || (view!=='picks'))return;
+ msg.textContent='No new odds loaded. Check your filters and account access, then retry.';
+ body.replaceChildren(btn('Retry',()=>$('loadData').click(),'primary'));
+}
+function resetView(){go('picks')}
+root.BTBoard={setBoard,clear,go,finishLoad,resetView};
+go('picks');
+root.BTBoard.version='R19';
+})(typeof window!=='undefined'?window:globalThis);
+
+// Optional cash fields. Return includes stake. An actual payout always takes priority.
+function bt203Money(label,spread=null,mlb=false){
+ return new Promise(resolve=>{
+  const d=document.createElement('dialog');
+  d.style.cssText='box-sizing:border-box;width:min(420px,94vw);padding:22px;border-radius:18px;background:white;color:#142744;border:1px solid #d6dfed;box-shadow:0 14px 70px #10204044;max-height:90dvh;overflow:auto;margin:auto';
+  d.innerHTML=`<style>dialog.bt203::backdrop{background:#09173399}dialog.bt203 label,dialog.bt203 p{display:block;color:#314865!important;font:500 14px/1.5 system-ui;text-align:left;margin:10px 0}dialog.bt203 input,dialog.bt203 select{box-sizing:border-box;width:100%;font:16px system-ui;padding:10px;border:1px solid #bccde0;border-radius:8px;background:white!important;color:#142744!important;margin:4px 0}dialog.bt203 button{font:600 15px system-ui;padding:12px 15px;border-radius:10px;background:#204db6;color:white;border:0;cursor:pointer}</style>
+  <form style="display:block;background:white;padding:0;margin:0"><strong style="font:700 21px system-ui;color:#142744">Save to Pick Tracker</strong>
+  <p id="moneyLabel"></p>
+  ${spread!==null?'<label>Selected team spread<input name="spread" type="number" step="0.01" required></label>':''}
+  ${mlb===true?'<label>MLB gamePk (optional for single games)<input name="pk" type="number" min="1" max="2147483647" placeholder="Needed for doubleheaders"></label>':''}
+  <label>Wager ($) · optional<input type="number" name="stake" inputmode="decimal" min="0" step=".01" max="9999999" placeholder="0.00"></label>
+  <label>Payout including wager ($) · optional<input type="number" name="paid" inputmode="decimal" min="0" step=".01" max="9999999" placeholder="Total returned"></label>
+  <label>Payout type<select name="kind"><option value="expected">Potential return if won</option><option value="actual">Already paid — actual return</option></select></label>
+  <p class="explain"></p><div style="display:flex;gap:8px;justify-content:end"><button type="button" style="background:#e6edf9;color:#16345a">Cancel</button><button type="submit">Save slip</button></div></form>`;
+  d.className='bt203';document.body.append(d);
+  const f=d.querySelector('form'),el=f.elements;
+  d.querySelector('#moneyLabel').textContent=label;
+  const ids=[];
+  if(Array.isArray(mlb))mlb.forEach((p,i)=>{
+   if(!String(p.sport).toLowerCase().endsWith('mlb')||p.game_pk)return;
+   const l=document.createElement('label'),input=document.createElement('input');
+   l.textContent=p.player+' · '+p.event+' · MLB gamePk (only needed for doubleheaders)';
+   Object.assign(input,{type:'number',min:'1',max:'2147483647',step:'1',placeholder:'Optional game ID'});
+   l.append(input);f.querySelector('.explain').before(l);ids[i]=input;
+  });
+  if(spread!==null)el.spread.value=spread;
+  const show=()=>{const has=el.paid.value!==''&&el.stake.value!=='';
+   d.querySelector('.explain').textContent=has?(el.kind.value==='actual'?'Calendar profit now: $':'Profit if won: $')+(+el.paid.value- +el.stake.value).toFixed(2)+(el.kind.value==='actual'?'':' · A loss returns $0. A push refunds the wager.'):'Leave both blank to track picks only. Calendar profit requires both amounts.';};
+  f.oninput=show;show();
+  let answer=null;
+  d.onclose=()=>{d.remove();resolve(answer)};
+  f.querySelector('button').onclick=()=>d.close();
+  f.onsubmit=e=>{e.preventDefault();answer={gameIds:ids.map(input=>input.value?+input.value:null),stake:el.stake.value===''?null:+el.stake.value,return_amount:el.paid.value===''?null:+el.paid.value,return_kind:el.kind.value,spread:spread===null?null:+el.spread.value,pk:el.pk?.value?+el.pk.value:null};d.close()};
+  d.showModal();
+ });
+}
