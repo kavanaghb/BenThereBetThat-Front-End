@@ -7872,6 +7872,7 @@ const sideUnavailable =
   available: true,
   dfsLine,
   marketLine: signalMarketLine,
+  benInterpolated: estimate?.method === "interpolated",
   bestSide: platformBestSide,
   probability: sideProbPct,
   multiplier: platformMultiplier,
@@ -15314,6 +15315,7 @@ function modelFor(r,col,line,side,sport=r.sport){
  const key=Object.keys(fields).find(k=>fields[k][0]===col);
  const projection=String(r.BTBTProjection??'').trim()===''?null:num(r.BTBTProjection);
  const missing={model:null,modelSide:'',opposite:null,projection,pass:false};
+ if(sport==='basketball_nba')return {...missing,projection:null};
  if(!key || !['over','under'].includes(side))return missing;
  const prefix=fields[key][1];
  const target=num(r[col]??(key==='prizepicks'?r.PrizePicksPoint:null));
@@ -15538,7 +15540,7 @@ function updateAge(now=Date.now()/1000){
    notice('sheetNotice',warning);
  }
 }
-function tickOdds(){updateAge();showTrackerEstimate()}
+function tickOdds(){updateAge();showTrackerEstimate();benAge(Date.now()/1000)}
 setInterval(tickOdds,1000);
 D.addEventListener('visibilitychange',()=>{if(!D.hidden)tickOdds()});
 let reportRequest=null,returnCards=false;
@@ -15629,6 +15631,118 @@ function drawForm(log,line,side,season=''){
  caption.textContent=(season?season+' · ':'')+'Mint = hit · Slate = miss'+(form.pushes?' · Gold = push':'')+'. Dashed line = selected prop.';
 }
 
+// BTBT Ben NBA v1. Display only. Batch visible tiles, share requests per board.
+const benBoards=new WeakMap();
+async function benFetch(items){
+ const client=root.supabaseClient||root.supabase;
+ const session=(await client.auth.getSession())?.data?.session;
+ if(!session?.access_token)throw Error('Session expired');
+ const response=await fetch(root.API_BASE+'/api/nba/ben-v1',{
+  method:'POST',signal:AbortSignal.timeout(8500),
+  headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},
+  body:JSON.stringify(items)
+ });
+ if(!response.ok)throw Error('NBA estimates unavailable');
+ const results=await response.json();
+ if(!Array.isArray(results)||results.length!==items.length)throw Error('Unexpected NBA response');
+ return results;
+}
+function benEstimate(b,q){
+ let cache=benBoards.get(b);
+ if(!cache){cache={entries:new Map(),pending:[]};benBoards.set(b,cache)}
+ const key=JSON.stringify(q),prev=cache.entries.get(key);
+ if(prev&&prev.until>Date.now())return prev.value;
+ let resolve;
+ const value=new Promise(r=>{resolve=r});
+ cache.entries.set(key,{until:Date.now()+300000,value});
+ cache.pending.push({q,key,resolve});
+ if(cache.pending.length===1)queueMicrotask(()=>{
+  const waiting=cache.pending.splice(0);
+  while(waiting.length){
+   const group=waiting.splice(0,10);
+   benFetch(group.map(g=>g.q)).then(results=>group.forEach((g,i)=>g.resolve(results[i]))).catch(()=>{
+    group.forEach(g=>{cache.entries.delete(g.key);g.resolve({status:'Estimate unavailable'})});
+   });
+  }
+ });
+ return value;
+}
+// BTBT-R28. Direction is based on the two sides at this platform's line.
+function benDirection(m){
+ const over=+m.over.toFixed(1),under=+m.under.toFixed(1);
+ return over===under?'':over>under?'over':'under';
+}
+function benAgreement(m,p,now){
+ if(p.start<=now)return ['neutral','Game started'];
+ if(p.stale||!p.stamp||p.stamp>now+5||now-p.stamp>=60)return ['neutral','Refresh Vegas odds'];
+ if(!['over','under'].includes(p.side)||!pct(p.p)||!(p.books>=2))return ['neutral','No comparison'];
+ const vegas=+p.p.toFixed(1),fav=benDirection(m);
+ if(!fav||vegas===50)return ['neutral','No clear lean'];
+ const vside=vegas>50?p.side:(p.side==='over'?'under':'over');
+ return fav===vside?['agree','Agrees with Vegas']:['split','Disagrees with Vegas'];
+}
+function benAge(now){
+ if(board?.sport!=='basketball_nba')return;
+ for(const chip of D.querySelectorAll('[data-ben-expiry]')){
+  if(now>=Number(chip.dataset.benExpiry)){
+   chip.textContent=now>=Number(chip.dataset.benTip)?'Game started':'Refresh Vegas odds';
+   chip.className='benCompare neutral';
+   delete chip.dataset.benExpiry;
+  }
+ }
+}
+async function benTile(node,p,detail=false){
+ const b=board;
+ if(b?.sport!=='basketball_nba')return;
+ const label=el('small','Ben’s Model','benName');
+ const show=text=>node.replaceChildren(label,el('span',text,'unpriced'));
+ show('Calculating…');
+ if(!Number.isFinite(p.start)||p.start<=Date.now()/1000)return show('Pregame only');
+ if(!Number.isFinite(p.line)||p.line<=0)return show('No line');
+ const q={player:p.player,market:p.market,line:p.line,event:p.event,start:new Date(p.start*1000).toISOString()};
+ const result=await benEstimate(b,q);
+ if(!node.isConnected||b!==board)return;
+ if(p.start<=Date.now()/1000)return show('Pregame only');
+ const m=result?.r27;
+ if(m?.status!=='ok'||![m.over,m.under,m.projection].every(Number.isFinite)){
+  return show(result?.status&&result.status!=='ok'?result.status:'Model unavailable');
+ }
+ const side=benDirection(m);
+ const display=x=>x<0.1?'<0.1%':x>99.9?'>99.9%':fmt(x);
+ const headline=side?side.toUpperCase()+' '+display(m[side]):'Even · '+display(m.over)+' each';
+ const [state,caption]=benAgreement(m,p,Date.now()/1000);
+ const chip=el('span',caption,'benCompare '+state);
+ if(p.stamp){
+   chip.dataset.benExpiry=String(Math.min(p.start,p.stamp+60));
+   chip.dataset.benTip=String(p.start);
+ }
+ node.replaceChildren(label,el('span',headline,'benPick'),el('span','Proj. '+m.projection,'projection'),chip);
+ if(Number.isInteger(p.line)&&Number.isFinite(m.push))node.append(el('small','Push '+fmt(m.push),'benNote'));
+ if(detail){
+  const signed=x=>(x>0?'+':'')+x+'%';
+  const note=text=>node.append(el('small',text,'benNote'));
+  if(side&&p.side&&side!==p.side)note('Listed side '+p.side.toUpperCase()+' '+display(m[p.side]));
+  if(p.interpolated)note('Vegas estimate interpolated');
+  note(m.minutes+' projected min · '+m.n+' games'+(m.b2b?' · Back-to-back':''));
+  note('Team offense #'+m.off_rank+' · Opp. defense #'+m.def_rank+' of '+m.teams);
+  note('Pace '+signed(m.pace_pct)+' · Matchup '+signed(m.def_pct));
+  note('Last game '+m.last);
+ }
+}
+function benDetails(row){
+ if(board?.sport!=='basketball_nba')return;
+ for(const parent of [$('quickStats'),$('sheetData')]){
+  for(const node of parent.querySelectorAll('[data-ben-nba]')){
+   const {line,side,p,s}=offer(row,node.dataset.benNba);
+   if(line!==null)benTile(node,{player:row.Description,market:row.Market,event:row.Event,
+      start:board.starts.get(String(row.event_id)),line,side,p,books:num(s?.booksUsed),
+      stamp:num(row.OddsFetchedAt),stale:row.OddsStale===true,interpolated:s?.benInterpolated===true},true);
+  }
+ }
+ $('quickStats').append(el('p','Ben’s Model assumes the player plays. Team ranks use up to 45 days. Check availability. Grades use Vegas.'));
+}
+
+
 async function nbaReport(row,line,side,controller){
  const current=()=>reportRequest===controller&&!controller.signal.aborted;
  $('reportSummary').querySelectorAll('.nfl-edge-summary').forEach(n=>n.remove());
@@ -15660,7 +15774,7 @@ async function nbaReport(row,line,side,controller){
  const prop=propTitle('basketball_nba',row.Market);
  table('edgeDetailsTable','Market',prop+' · '+side.toUpperCase()+' '+line);
  table('edgeDetailsTable','Vegas no-vig',row.NoVigWinProb==null?'Unavailable':Number(row.NoVigWinProb).toFixed(1)+'%');
- table('edgeDetailsTable','NBA model','No independent forecast');
+ table('edgeDetailsTable','Ben’s Model','Up to 20 games on the current team. See Summary for estimates.');
  if(!games.length){
    const msg=result.status==='unsupported_market'?'No game log for this stat.':result.status==='ambiguous_player'?'Player identity needs review. History is unavailable.':'No verified game history for this player yet.';
    key(msg);$('formCaption').textContent=msg;$('edgeGameLogChart').textContent=msg;
@@ -15793,7 +15907,7 @@ function showDetail(row,cards=false){
      const vegasTile=el('div'),modelTile=el('div','',model.opposite!=null?'against':'');
      vegasTile.append(el('small','Vegas no-vig'),el('span',v===null?'—':side.toUpperCase()+' '+fmt(v)));
      modelTile.append(el('small','Ben’s model'));
-     modelDisplay(modelTile,{...model,side});
+     modelDisplay(modelTile,{...model,side});modelTile.dataset.benNba=platform;
      pair.append(vegasTile,modelTile);
      box.append(pair,el('small','Vegas line '+(s.marketLine??'—')+' · '+(s.booksUsed??0)+' books'));
      if(model.opposite!=null)box.append(el('small','The model favors the other side.'));
@@ -15805,7 +15919,7 @@ function showDetail(row,cards=false){
      const side=norm(row[fields[platform][1]+'Side']);
      const m=modelFor(row,col,line,side,board?.sport);
      const info=el('div');info.append(el('small','Ben’s model'));
-     modelDisplay(info,{...m,side});box.append(info,el('small','Vegas unavailable'));
+     modelDisplay(info,{...m,side});info.dataset.benNba=platform;box.append(info,el('small','Vegas unavailable'));
    }
    if(platform===book.value)quick.append(box.cloneNode(true));
    out.append(box);
@@ -15819,7 +15933,7 @@ function showDetail(row,cards=false){
    const bar=el('div','','bookRow');bar.append(el('span',name),el('strong',String(n)));out.append(bar);
  }
  out.append(el('p','A dash means no matching estimate was available. Estimates don’t guarantee outcomes.'));
- connectReport(row,book.value);
+ connectReport(row,book.value);benDetails(row);
  if(!sheetDialog.open)sheetDialog.showModal();
  updateAge();
  sheetDialog.scrollTop=0;
@@ -15833,7 +15947,7 @@ function bindLine(row,node,p){
  const action=btn('',toggle,'quickSelect');
  function sync(){
   const selected=!!pick&&isPickSelected(pick);
-  action.textContent=selected?'✓ Selected':'Select line';
+  action.textContent=board?.sport==='basketball_nba'?(selected?'✓ Selected':('Select '+p.side.toUpperCase()+' '+p.line)):(selected?'✓ Selected':'Select line');
   action.setAttribute('aria-pressed',String(selected));
   action.setAttribute('aria-label',(selected?'Remove ':'Add ')+desc(p)+' · '+platformNames[p.platform]);
   row.classList.toggle('inDraft',selected);
@@ -15870,6 +15984,7 @@ function stat(p,vegas){
  const node=el('div','','stat'+(vegas?' vg':p.opposite!=null?' diff':''));
  node.append(el('small',vegas?'Vegas no-vig':'Ben’s model'));
  if(vegas)node.append(el('span',p.side.toUpperCase()+' '+fmt(p.p)));
+ else if(board?.sport==="basketball_nba")benTile(node,{...p,stale:sourceRows.get(p)?.OddsStale===true});
  else modelDisplay(node,p);
  return node;
 }
@@ -15973,8 +16088,10 @@ function ranking(){
  if(sort.value==='ev')list=list.filter(p=>p.ev>0).sort((a,b)=>b.ev-a.ev);
  const note={ben:'Brain signal or estimated single-leg EV of at least +3%. Requires 52% or higher and a matching or better line.',top:'Highest no-vig estimates from 50% up. Research rows may have worse lines or fall below 52%.',score:'Line advantage and probability combined into a score. Higher is better.',ev:'Positive returns only where the platform supplies a payout estimate. This is a single-leg estimate.'};
  body.append(el('p',note[sort.value]));
+ if(board.sport==='basketball_nba')body.append(el('p','Ben’s Model shows its preferred side. Badges compare direction only. Grades use Vegas.'));
  const guide=el('details','','gradeGuide');
  guide.append(el('summary','How ranks and grades work'),el('p','Rank follows your selected sort. Grades use the unrounded Vegas no-vig probability for each prop. They measure probability only. A high grade can still have a poor payout.'),el('p','A+ ≥60% · A ≥57% · A− ≥54% · B ≥53% · B− ≥52% · C below 52%. Brain and positive payout EV are shown separately.'));
+ if(board.sport==='basketball_nba')guide.append(el('p','Agreement means both favor the same side of this platform line. It does not imply a profitable payout. Even estimates or fewer than two books get no directional badge. Select saves the listed side. Check Details for push probability on whole lines.'));
  body.append(guide);
  if(!pool.length){body.append(el('p','No current estimates. Check your games, platform and start times, then refresh.'));return}
  if(!list.length){
@@ -15982,7 +16099,7 @@ function ranking(){
     btn('Show Top 10',()=>{sort.value='top';render()}));return
  }
  const sheet=el('div','','sheet'),head=el('div','','pickrow head');
- for(const name of ['Player / Game','Prop','Vegas line','Vegas no-vig','Ben’s model','Signal'])head.append(el('div',name));
+ for(const name of ['Player / Game','Prop','Vegas line','Vegas no-vig','Ben’s Model','Signal'])head.append(el('div',name));
  sheet.append(head);
  list.slice(0,10).forEach((p,i)=>{
   const row=el('div','','pickrow');
@@ -16046,12 +16163,47 @@ function bt203Money(label,spread=null,mlb=false){
   ${spread!==null?'<label>Selected team spread<input name="spread" type="number" step="0.01" required></label>':''}
   ${mlb===true?'<label>MLB gamePk (optional for single games)<input name="pk" type="number" min="1" max="2147483647" placeholder="Needed for doubleheaders"></label>':''}
   <label>Wager ($) · optional<input type="number" name="stake" inputmode="decimal" min="0" step=".01" max="9999999" placeholder="0.00"></label>
-  <label>Payout including wager ($) · optional<input type="number" name="paid" inputmode="decimal" min="0" step=".01" max="9999999" placeholder="Total returned"></label>
+  <label><span class="cashCaption">Total return ($) · optional</span><input type="number" name="paid" inputmode="decimal" min="0" step=".01" max="9999999" placeholder="Total returned"></label>
   <label>Payout type<select name="kind"><option value="expected">Potential return if won</option><option value="actual">Already paid — actual return</option></select></label>
   <p class="explain"></p><div style="display:flex;gap:8px;justify-content:end"><button type="button" style="background:#e6edf9;color:#16345a">Cancel</button><button type="submit">Save slip</button></div></form>`;
   d.className='bt203';document.body.append(d);
   const f=d.querySelector('form'),el=f.elements;
   d.querySelector('#moneyLabel').textContent=label;
+  // BTBT-R25D + BTBT-R25E
+  const multi=Array.isArray(mlb)&&mlb.length>=2;
+  if(multi){
+    const group=document.createElement('section');
+    group.style.cssText='background:#f1f6fe;border-radius:12px;padding:2px 12px;margin:10px 0';
+    group.innerHTML=`<label>Entry type<select name="entrymode"><option value="review">Review mixed results</option><option value="power">Power · All picks must hit</option><option value="flex">Flex · Partial payouts</option></select></label>
+    <div class="tiers"><p>Enter total dollars returned, including the wager. Leave unknown amounts blank for review. Enter 0 for no payout.</p>
+    <label>${mlb.length-1} of ${mlb.length} hit · total return ($)<input name="one" type="number" min="0" step=".01" max="9999999" inputmode="decimal" placeholder="Optional"></label>
+    <label>${mlb.length-2} of ${mlb.length} hit · total return ($)<input name="two" type="number" min="0" step=".01" max="9999999" inputmode="decimal" placeholder="Optional"></label></div>`;
+    f.querySelector('.explain').before(group);
+  }
+  const summary=document.createElement('div');
+  summary.style.cssText='background:#10284b;color:#fff;padding:12px;border-radius:10px;font:500 14px/1.5 system-ui';
+  summary.setAttribute('aria-live','polite');
+  f.querySelector('.explain').before(summary);
+  const preview=()=>{
+    const actual=el.kind.value==='actual';
+    const flex=multi&&!actual&&el.entrymode.value==='flex';
+    d.querySelector('.cashCaption').textContent=actual?'Actual return including wager ($)':multi?mlb.length+' of '+mlb.length+' hit · total return ($)':'Total return if won ($)';
+    summary.style.display=flex?'block':'none';
+    summary.replaceChildren();
+    if(!flex)return;
+    const cash=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});
+    [el.paid,el.one,el.two].forEach((input,i)=>{
+      if(input.disabled)return;
+      const row=document.createElement('div');
+      row.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:5px 0;color:white';
+      row.append((mlb.length-i)+'/'+mlb.length+' hit');
+      const v=document.createElement('strong');
+      const delta=Math.round(+input.value*100)-Math.round(+el.stake.value*100);
+      v.style.color=input.value===''||!el.stake.value?'white':delta>0?'#71efbc':delta<0?'#ffb6ad':'white';
+      v.textContent=input.value===''?(i?'Review':'Return unknown'):cash(+input.value)+' back'+(el.stake.value?' · '+(delta>0?'+':'')+cash(delta/100)+' net':'');
+      row.append(v);summary.append(row);
+    });
+  };
   const ids=[];
   if(Array.isArray(mlb))mlb.forEach((p,i)=>{
    if(!String(p.sport).toLowerCase().endsWith('mlb')||p.game_pk)return;
@@ -16061,13 +16213,23 @@ function bt203Money(label,spread=null,mlb=false){
    l.append(input);f.querySelector('.explain').before(l);ids[i]=input;
   });
   if(spread!==null)el.spread.value=spread;
-  const show=()=>{const has=el.paid.value!==''&&el.stake.value!=='';
-   d.querySelector('.explain').textContent=has?(el.kind.value==='actual'?'Calendar profit now: $':'Profit if won: $')+(+el.paid.value- +el.stake.value).toFixed(2)+(el.kind.value==='actual'?'':' · A loss returns $0. A push refunds the wager.'):'Leave both blank to track picks only. Calendar profit requires both amounts.';};
+  const show=()=>{
+   if(multi){
+     const flex=el.entrymode.value==='flex'&&el.kind.value==='expected';
+     f.querySelector('.tiers').style.display=flex?'block':'none';
+     el.one.disabled=!flex;el.two.disabled=!flex||mlb.length<3;
+     el.two.parentElement.style.display=el.two.disabled?'none':'block';
+     const tiers=flex&&(el.one.value!==''||(!el.two.disabled&&el.two.value!==''));
+     el.stake.required=tiers;el.stake.min=tiers?'0.01':'0';
+   }
+   preview();const has=el.paid.value!==''&&el.stake.value!=='';
+   d.querySelector('.explain').textContent=has?(el.kind.value==='actual'?'Calendar profit now: $':'Profit if won: $')+(+el.paid.value- +el.stake.value).toFixed(2)+(el.kind.value==='actual'?'':' · Check payout terms on your platform.'):'Leave both blank to track picks only. Calendar profit requires both amounts.';};
   f.oninput=show;show();
   let answer=null;
   d.onclose=()=>{d.remove();resolve(answer)};
   f.querySelector('button').onclick=()=>d.close();
-  f.onsubmit=e=>{e.preventDefault();answer={gameIds:ids.map(input=>input.value?+input.value:null),stake:el.stake.value===''?null:+el.stake.value,return_amount:el.paid.value===''?null:+el.paid.value,return_kind:el.kind.value,spread:spread===null?null:+el.spread.value,pk:el.pk?.value?+el.pk.value:null};d.close()};
+  f.onsubmit=e=>{e.preventDefault();const amount=i=>i.disabled||i.value===''?null:+i.value;
+    answer={...(multi?{entry_mode:el.entrymode.value,return_one:amount(el.one),return_two:amount(el.two)}:{}),gameIds:ids.map(input=>input.value?+input.value:null),stake:el.stake.value===''?null:+el.stake.value,return_amount:el.paid.value===''?null:+el.paid.value,return_kind:el.kind.value,spread:spread===null?null:+el.spread.value,pk:el.pk?.value?+el.pk.value:null};d.close()};
   d.showModal();
  });
 }

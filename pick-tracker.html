@@ -3809,6 +3809,34 @@ bodyEl.innerHTML = `
 // ============================
 // 💰 Money Wiring
 // ============================
+// BTBT-R25D
+// BTBT-R25E
+const terms=slip.btbt_entry;
+if(terms||slip.manual_required||slip.slip_type==='regular'||picks.length>1){
+  const box=document.createElement('div');
+  box.style.cssText='background:#edf4ff;color:#153561;border-radius:12px;margin:10px 0;padding:14px;font:500 14px/1.55 system-ui';
+  const line=(text,active=false)=>{
+    const node=document.createElement('div');
+    node.style.cssText='padding:4px 6px;border-radius:6px;color:#153561;overflow-wrap:anywhere;'+(active?'font-weight:700;background:#d2e4ff':'');
+    node.textContent=text;box.append(node);
+  };
+  const wins=picks.filter(p=>p.result==='win').length;
+  const losses=picks.filter(p=>p.result==='loss').length;
+  const n=picks.length, done=wins+losses===n&&n===Number(slip.pick_count);
+  const cash=v=>Number(v).toLocaleString('en-US',{style:'currency',currency:'USD'});
+  const showReturn=v=>cash(v)+' returned'+(slip.stake==null?'':' · '+cash(Number(v)-Number(slip.stake))+' net');
+  if(slip.slip_type==='regular')line('Straight bet · '+slip.title,true);
+  else line(({power:'Power',flex:'Flex',review:'Review'})[terms?.mode]||'Player props',true);
+  if(slip.slip_type!=='regular')line(wins+' of '+n+' hit'+(done?'':' · '+(n-wins-losses)+' pending or tied'));
+  if(terms?.mode==='flex'&&!terms.actual){
+    [slip.btbt_win_return,terms.one,terms.two].slice(0,n).forEach((value,i)=>{
+      line((n-i)+'/'+n+' hit · '+(value==null?(i?'Review payout':'Return unknown'):showReturn(value)),done&&losses===i);
+    });
+  }
+  if(slip.payout!=null)line('Recorded · '+showReturn(slip.payout),true);
+  if(slip.manual_required)line('Check the platform and save any partial return before confirming.');
+  bodyEl.prepend(box);
+}
 const stakeInput = bodyEl.querySelector(".slip-stake");
 const payoutInput = bodyEl.querySelector(".slip-payout");
 const saveBtn = bodyEl.querySelector(".save-money-btn");
@@ -3844,6 +3872,7 @@ if (slip.stake != null && slip.payout != null) {
 saveBtn.addEventListener("click", async () => {
   const stake = stakeInput.value ? Number(stakeInput.value) : null;
   const payout = payoutInput.value ? Number(payoutInput.value) : null;
+  if(slip.btbt_entry&&(payout===null||stake===null))return alert('Enter the wager and actual return. Use 0 for no payout.');
 
   moneyStatus.textContent = "⏳ Saving…";
 
@@ -3864,6 +3893,7 @@ saveBtn.addEventListener("click", async () => {
 
     // ✅ Lock UI
     lockMoneyUI("✅ Saved");window.dispatchEvent(new Event("ptRefresh"));
+    if(slip.btbt_entry){await loadSlips();await loadAnalyticsSummary();return;}
 
     // =====================================================
     // 🔄 1️⃣ UPDATE IN-MEMORY SLIP (CRITICAL)
@@ -4132,7 +4162,7 @@ function renderPickTracker(slips) {
       const esc=trackerEscape;
       return `<div class="slip-card" data-slip-id="${esc(slip.slip_id)}" data-search="${esc(searchText)}" data-completed="${!!isCompleted}">
           <div class="slip-header">
-          <button type="button" class="ptTitle" aria-expanded="false"><strong>${esc(title)}</strong><small>${esc([sports.join(" / "),dates.join(" · "),slip.platform,slip.pick_count+" picks"].filter(Boolean).join("  ·  "))}</small></button>
+          <button type="button" class="ptTitle" aria-expanded="false"><strong>${esc(title)}</strong><small>${esc([sports.join(" / "),dates.join(" · "),slip.platform,({flex:"Flex",power:"Power",review:"Review"})[slip.btbt_entry?.mode],slip.pick_count+" picks"].filter(Boolean).join("  ·  "))}</small></button>
           <div class="ptState"><span class="result ${result}">${result}</span><small class="manual-required">${isPending?reason:""}</small></div>
           <span class="money-badge">${hasMoney?esc((Number(slip.payout)-Number(slip.stake)).toLocaleString("en-US",{style:"currency",currency:"USD"})):slip.btbt_win_return!=null?"If won $"+esc(slip.btbt_win_return):"No payout entered"}</span>
           ${isPending&&!manual?'<button class="grade-btn" data-slip-id="'+esc(slip.slip_id)+'">Check</button>':'<button class="ptOpen">Details</button>'}
@@ -4432,7 +4462,7 @@ trackerAuto.addEventListener("change",()=>{
 async function trackerConfirmResult(slipId,select,button){
   const result=select.value;
   if(!["win","loss","push"].includes(result)) return;
-  if(!confirm("Confirm the actual platform result as "+result.toUpperCase()+"? Saved wagers and potential returns will settle. Actual payouts take priority."))return;
+  if(!confirm("Confirm the actual platform result as "+result.toUpperCase()+"? Save any partial payout with Save $ first. Actual payouts take priority."))return;
   button.disabled=true;
   try {
     const token=await getAuthToken({silent:true});

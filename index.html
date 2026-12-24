@@ -429,7 +429,101 @@ body:has(#pickTrackerBar:not(.hidden)) #main-content{padding-bottom:170px}
 #trackerEstimate{overflow-wrap:anywhere}
 </style><style>
 #btHome main{gap:5%;text-align:left}#btHome main>div{min-width:0;max-width:unset}#btHome main :is(h1,p){text-align:left}#btHome main>div:first-child p{margin:16px 0 24px}#btHome #homeChart{background:linear-gradient(145deg,#213e75,#0b172c 75%);color:#f5f8ff;border-radius:22px;padding:clamp(16px,3vw,28px);box-shadow:0 20px 48px #142d5830;max-width:490px;width:100%;margin:auto}#btHome #homeChart small{color:#b8cdf8;font-size:10px}#btHome #homeChart h2{color:white;font-size:29px;margin:8px 0;text-align:left}.hcSub,.hcAxis{color:#b8cbe8;font-size:12px}.hcControls{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:18px 0}.hcControls label{font-size:12px;color:#dbe7ff}.hcControls input{width:100%;accent-color:#66d9b0}.hcMeta,.hcAxis{display:flex;justify-content:space-between;gap:8px}.hcMeta{font-size:14px}#hcHits{color:#78e3b8}#hcPlot{position:relative;height:145px;display:flex;align-items:end;gap:5px;margin-top:18px;border-bottom:1px solid #7890b5}.hcBar{position:relative;flex:1;background:#8196b3;border-radius:4px 4px 0 0;min-width:0}.hcBar.hit{background:#64d7ac}.hcBar b{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:11px;color:white}.hcThreshold{position:absolute;left:0;right:0;border-top:1px dashed white;z-index:1;pointer-events:none}.hcAxis{margin-top:8px}#btHome #homeChart p{font-size:12px;color:#c0d0e8;margin:14px 0 0;text-align:left}.btMatchLogos{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}.btMatchLogos img{width:34px;height:34px;object-fit:contain;flex:none}.btMatchLogos span{font-size:12px}@media(max-width:760px){#btHome main>div:first-child :is(h1,p){text-align:center}#btHome main>div:first-child p{margin:16px auto 24px}#btHome #homeChart{max-width:490px}}
-</style></head>
+</style><style>
+/* BTBT-R28 */
+#main-content #hub .stat .benCompare,#playerSheet .benCompare{
+ display:block!important;box-sizing:border-box;max-width:100%;width:fit-content;margin:5px auto 0;padding:4px 8px;
+ font:700 12px/1.35 system-ui,sans-serif;white-space:normal;overflow-wrap:anywhere;border-radius:8px;
+ background:#e3e9f1;color:#37485f;text-align:center;letter-spacing:normal}
+#main-content #hub .stat .benCompare.agree,#playerSheet .benCompare.agree{background:#c9f5e3;color:#09533d}
+#main-content #hub .stat .benCompare.split,#playerSheet .benCompare.split{background:#ffedc4;color:#773b00}
+#main-content #hub .stat .benNote,#playerSheet .benNote{display:block!important;font:500 12px/1.4 system-ui;color:inherit;white-space:normal;margin-top:5px}
+#main-content #hub .stat .benPick,#playerSheet .benPick{display:block;font-weight:800;line-height:1.35}
+#playerSheet .duo>div{min-width:0;overflow-wrap:anywhere}
+@media(max-width:420px){#main-content #hub .stat .benCompare,#playerSheet .benCompare{padding:4px 5px}}
+</style>
+
+
+<style>
+/* BTBT-R29 public homepage */
+#publicLanding{width:100%;min-height:100vh;background:radial-gradient(ellipse at 82% 32%,#dfe9ff,transparent 46%),linear-gradient(155deg,#fff 36%,#f4f7ff)}
+#bt29,#bt29 *{box-sizing:border-box}
+#bt29{--blue:#2b54cc;--ink:#102144;--mint:#71e2b7;max-width:1220px;margin:auto;padding:0 clamp(20px,5vw,62px);text-align:left;color:var(--ink);font:400 16px/1.55 Poppins,Arial,sans-serif}
+#bt29 :is(button,input,h1,h2,p,main,nav,label,footer,section){all:unset;box-sizing:border-box;font:inherit;color:inherit}
+#bt29 [hidden]{display:none!important}
+#bt29 :is(button,a,input[type=range]){cursor:pointer}
+#bt29 button{display:inline-flex;align-items:center;justify-content:center;gap:9px;font-size:14px;font-weight:600;line-height:1.35;padding:14px 22px;min-height:46px;background:var(--blue);color:white;border-radius:11px;text-align:center}
+#bt29 button:hover{filter:brightness(1.1)}
+#bt29 :is(button,a,input):focus-visible{outline:3px solid #ef982e;outline-offset:3px}
+#bt29 :is(nav,.row,.brand,.price){display:flex;align-items:center;justify-content:space-between;gap:14px}
+#bt29 nav{border-bottom:1px solid #dbe3f2;padding:18px 0}
+#bt29 .brand{letter-spacing:-.8px;font-size:clamp(17px,2vw,23px);gap:9px;white-space:nowrap}
+#bt29 .brand b{font-weight:800}
+#bt29 em{color:var(--blue);font-style:normal}
+#bt29 #openAuthBtn{color:#1c419f;background:#fff;border:1px solid #c6d5f2;padding:10px 20px}
+#bt29 main{display:grid;grid-template-columns:1.13fr 1fr;gap:6%;align-items:center;padding:clamp(38px,5vw,70px) 0}
+#bt29 main>div{min-width:0}
+#bt29 .eyebrow{text-transform:uppercase;color:#2c54c6;letter-spacing:1.6px;font:700 11px/1.5 Poppins,Arial,sans-serif}
+#bt29 .intro .eyebrow:before{content:'';display:inline-block;background:var(--blue);height:3px;width:23px;margin:0 9px 3px 0}
+#bt29 h1{display:block;font-size:clamp(32px,4.25vw,57px);font-weight:800;line-height:1.08;letter-spacing:-.057em;margin:15px 0 20px}
+#bt29 p{display:block;color:#425470;max-width:520px;line-height:1.65;font-size:clamp(15px,1.35vw,17px);margin:10px 0}
+#bt29 p b{color:#1c3156;font-weight:600}
+#bt29 #r29jump{display:inline;background:none;font:inherit;font-weight:600;color:#204abe;padding:0;min-height:0;text-decoration:underline;text-underline-offset:3px}
+#bt29 #tryMlbFreeLandingBtn{margin-top:14px;box-shadow:0 6px 15px #1d46b421;min-height:52px;font-size:15px}
+#bt29 .fine{font-size:12px;margin-top:10px;color:#536580;line-height:1.5}
+#bt29 .preview{padding:clamp(20px,2.4vw,32px);border-radius:24px;background:radial-gradient(ellipse at top right,#25457b,transparent 66%),#0c1c36;color:#fff;box-shadow:0 22px 38px -14px #0f244b55}
+#bt29 .switch{display:flex;background:#07152dba;padding:4px;border-radius:12px;gap:4px}
+#bt29 .switch button{background:transparent;color:#c6d6f4;min-height:44px;flex:1;padding:7px 4px;gap:7px;font-size:13px;border-radius:9px}
+#bt29 .switch [aria-pressed=true]{background:#335fda;color:white}
+#bt29 .preview>.switch{margin-bottom:23px}
+#bt29 h2{display:block;font-size:clamp(21px,2vw,27px);font-weight:700;letter-spacing:-.04em;line-height:1.28}
+#bt29 .sub,#bt29 .axis{color:#cedcf7;font-size:12px;line-height:1.55}
+#bt29 .tag{color:var(--mint);background:#59deaf1c;font-size:12px;padding:5px 10px;white-space:nowrap;border-radius:20px}
+#bt29 .meta,#bt29 .month{margin:21px 0 10px;font-size:14px}
+#bt29 #r29hits,#bt29 #r29net{color:var(--mint)}
+#bt29 #r29plot{display:flex;align-items:flex-end;gap:clamp(3px,.45vw,7px);height:126px;position:relative;border-bottom:1px solid #627693;background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),#ffffff14 calc(25% - 1px),#ffffff14 25%)}
+#bt29 #r29plot div{flex:1;position:relative;border-radius:5px 5px 0 0;background:#7e92b0}
+#bt29 #r29plot div.hit{background:linear-gradient(#79edc0,#55cfa6)}
+#bt29 #r29plot b{position:absolute;bottom:100%;left:0;right:0;text-align:center;font-size:12px;text-shadow:0 1px 3px #07152d;z-index:2}
+#bt29 #r29plot i{position:absolute;left:0;right:0;border-top:1.5px dashed #fff}
+#bt29 .axis{margin:5px 0 13px}
+#bt29 .controls .switch{width:56%}
+#bt29 .controls label{font-size:14px}
+#bt29 #r29range{display:block;width:100%;height:34px;accent-color:var(--mint);appearance:auto;margin:2px 0 7px}
+#bt29 .calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+#bt29 .calendar span{font-size:11px;color:#c7d9f5}
+#bt29 .calendar button{min-height:32px;background:#ffffff0d;padding:2px;border-radius:6px;font-size:12px}
+#bt29 .calendar button[aria-pressed=true]{background:#e1ebff;color:#122d64}
+#bt29 #r29track[data-outcome=profit] [aria-pressed=true]{background:var(--mint);color:#0b342b}
+#bt29 #r29track[data-outcome=loss] [aria-pressed=true]{background:#ffb8ae;color:#551b17}
+#bt29 #r29track[data-outcome=loss] #r29net{color:#ffb8ae}
+#bt29 .inputs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:15px 0 10px}
+#bt29 .inputs label{font-size:12px;min-width:0}
+#bt29 .inputs input{display:block;background:#fff;width:100%;color:#16294b;border-radius:8px;padding:9px;font-size:16px;margin-top:4px}
+#bt29 .price{background:#e9efff;border-radius:19px;padding:clamp(22px,3vw,36px);gap:30px}
+#bt29 .price h2{margin:5px 0}
+#bt29 .price p{max-width:610px;margin:0;font-size:14px}
+#bt29 .price>div:last-child{text-align:center;flex-shrink:0}
+#bt29 footer{display:flex;font-size:12px;gap:25px;justify-content:space-between;color:#526484;padding:26px 0 36px}
+#bt29 footer a{order:1;white-space:nowrap;color:#2148af;font-weight:600;text-underline-offset:3px}
+@media(max-width:850px){
+ #bt29{max-width:590px;padding:0 18px}
+ #bt29 nav{padding:12px 0}
+ #bt29 main{grid-template-columns:minmax(0,1fr);padding:32px 0 24px;gap:26px}
+ #bt29 h1{font-size:clamp(32px,9.9vw,52px);margin:12px 0 16px}
+ #bt29 .intro p{font-size:15px}
+ #bt29 .fine{text-align:center}
+ #bt29 .price,#bt29 footer{flex-direction:column;align-items:stretch;gap:18px}
+ #bt29 footer a{order:0}
+ #bt29 #tryMlbFreeLandingBtn,#bt29 #navTryFreeBtn{width:100%}
+ #bt29 #openAuthBtn{padding:8px 13px;font-size:13px;min-height:44px}
+ #bt29 .preview{padding:19px 16px}
+ #bt29 .preview>.switch{margin-bottom:20px}
+ #bt29 .switch button{font-size:12px}
+}
+@media(max-width:380px){#bt29 .brand svg,#bt29 .switch svg{display:none}#bt29 .price{padding:17px}#bt29 .meta{font-size:13px}}
+</style>
+</head>
 
 
 
@@ -463,26 +557,56 @@ body:has(#pickTrackerBar:not(.hidden)) #main-content{padding-bottom:170px}
      🌐 PUBLIC LANDING PAGE — LOGGED OUT USERS
 =================================================== -->
 <section id="publicLanding" style="display:none">
- <div id="btHome">
-  <nav><b class="word">Ben There <em>Bet That!</em></b><button id="openAuthBtn" type="button">Sign in</button></nav>
-  <main>
-   <div>
-    <small>PLAYER PROP RESEARCH</small>
-    <h1>How good is<br>your <em>line?</em></h1>
-    <p>Compare player props across sportsbooks, check no-vig probabilities and track your picks in one place.</p>
-    <button id="tryMlbFreeLandingBtn" type="button">Try all sports free for 24 hours →</button>
-    <div class="fine">One trial per account. No card required.<br>Access ends automatically.</div>
-    <a href="https://www.youtube.com/watch?v=x_f_MpR_Gzs" target="_blank" rel="noopener noreferrer">▷ Watch the walkthrough</a>
+<div id="bt29">
+ <nav aria-label="Welcome">
+  <div class="brand"><svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#2b53ce"/><path d="M9 26v-6m8 6V14m8 12V9" stroke="white" stroke-width="4" stroke-linecap="round"/><circle cx="9" cy="12" r="3" fill="#7bf1c3"/></svg><b>Ben There <em>Bet That!</em></b></div>
+  <button id="openAuthBtn" type="button">Sign in</button>
+ </nav>
+ <main>
+  <div class="intro">
+   <div class="eyebrow">Player &amp; team research</div>
+   <h1>Smart Sports<br>Insights.<br><em>Real-Time Edge.</em></h1>
+   <p>Compare <b>Ben’s Model</b> with Vegas odds for player props on <b>PrizePicks, Underdog and Dabble.</b></p>
+   <p>Use our proprietary models to research moneylines, spreads and totals. Track your results in <button id="r29jump" type="button">Pick Tracker</button>.</p>
+   <button id="tryMlbFreeLandingBtn" type="button">Try all sports free for 24 hours <span aria-hidden="true">→</span></button>
+   <div class="fine">No card required. One trial per account. Ends automatically.</div>
+  </div>
+  <div class="preview" id="r29preview">
+   <div class="switch" role="group" aria-label="Explore the tools">
+    <button type="button" aria-pressed="true" aria-controls="r29props" id="r29tab1"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17v-6m7 6V3m7 14V8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>Player props</button>
+    <button type="button" aria-pressed="false" aria-controls="r29track" id="r29tab2"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="4" width="16" height="14" rx="3"/><path d="M6 1v6m8-6v6M2 9h16m-12 4h3m2 0h3"/></svg>Pick Tracker</button>
    </div>
-<div id="homeChart" aria-label="Historical player performance preview"><small>EXPLORE PLAYER ANALYTICS</small><h2>C.J. Stroud</h2><div class="hcSub">NFL · Rushing attempts · Historical snapshot</div><div class="hcControls"><button type="button" id="hcSide" aria-label="Toggle over or under">Under</button><label for="hcLine">Explore line <strong id="hcValue">3.5</strong></label><input id="hcLine" type="range" min="0.5" max="7.5" step="1" value="3.5"></div><div class="hcMeta"><strong id="hcTitle">Under 3.5</strong><strong id="hcHits">7 of 10 hits</strong></div><div id="hcPlot" role="group" aria-label="Ten historical game results"></div><div class="hcAxis"><span>Oldest</span><span>10 games</span><span>Latest</span></div><p>Historical results from a BTBT player report. Adjust the example line to explore the chart. Not live odds or a prediction.</p></div>
-  </main>
-  <section class="price">
-   <div><small>PREMIUM MEMBERSHIP</small><h2>First month free</h2><p>Enter <b>BETTHAT</b> at checkout. Card required. Premium automatically renews at $9.99/month unless you cancel before renewal. Check that the total due today is $0 before subscribing.</p></div>
-   <div><button id="navTryFreeBtn" type="button">Create an account →</button><div class="fine">Subscribe separately after signing in.</div></div>
-  </section>
-  <footer>Ben There Bet That provides sports analytics for information and entertainment. We do not accept wagers, offer fantasy contests or facilitate real-money gaming.<br>© 2026 Ben There Bet That. All rights reserved.</footer>
- </div>
+   <div id="r29props">
+    <div class="row"><div><h2>C.J. Stroud</h2><div class="sub">NFL &nbsp; / &nbsp; Rushing attempts</div></div><b class="tag">Last 10</b></div>
+    <div class="row meta" aria-live="polite"><strong id="r29line">Under 3.5</strong><strong id="r29hits">7 of 10 hits</strong></div>
+    <div id="r29plot" role="img" aria-label="Rushing attempts, oldest to latest"></div>
+    <div class="row axis"><span>Oldest</span><span>Latest</span></div>
+    <div class="row controls"><div class="switch" role="group" aria-label="Pick a side"><button type="button" aria-pressed="true" id="r29under">Under</button><button type="button" aria-pressed="false" id="r29over">Over</button></div>
+    <label for="r29range">Line <b id="r29value">3.5</b></label></div>
+    <input type="range" id="r29range" min="0.5" max="7.5" step="1" value="3.5">
+    <div class="sub">Move the line to see which games hit. This historical sample shows past results only.</div>
+   </div>
+   <div id="r29track" hidden>
+    <div class="row"><h2>Profit calendar</h2><b class="tag">Preview</b></div>
+    <div class="row month"><b id="r29month"></b><strong id="r29net" aria-live="polite">Net —</strong></div>
+    <div class="calendar" id="r29days" role="group" aria-label="Select a date"></div>
+    <div class="inputs">
+     <label>Wager ($)<input id="r29stake" inputmode="decimal" type="number" step="0.01" min="0" max="999999" placeholder="Amount"></label>
+     <label>Total returned ($)<input id="r29paid" inputmode="decimal" type="number" step="0.01" min="0" max="999999" placeholder="Include stake"></label>
+    </div>
+    <div class="sub">Pick a day and try one settled bet. Include your stake in the return. Nothing is saved.</div>
+   </div>
+  </div>
+ </main>
+ <section class="price" aria-label="Premium membership">
+  <div><div class="eyebrow">Premium membership</div><h2>First month free</h2>
+  <p>Use <b>BETTHAT</b> at checkout. Card required. Premium renews automatically at <b>$9.99/month</b> unless you cancel before renewal. Confirm $0 due today before subscribing.</p></div>
+  <div><button id="navTryFreeBtn" type="button">Create an account →</button><div class="fine">Subscribe separately after signing in.</div></div>
+ </section>
+ <footer><a href="https://www.youtube.com/watch?v=x_f_MpR_Gzs" target="_blank" rel="noopener noreferrer">▷ Watch the walkthrough</a><div>Ben There Bet That provides sports analytics for information and entertainment. We do not accept wagers, offer fantasy contests or facilitate real-money gaming.<br>© 2026 Ben There Bet That. All rights reserved.</div></footer>
+</div>
 </section>
+
 
 
 <!-- ===================================================
@@ -1634,7 +1758,7 @@ Example: 2-Pick paying 3× ⇒ (1/3)^(1/2) ≈ 0.577 → 57.7 %.
   =============================== -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="script.js?v=btbt-R19"></script>
+<script src="script.js?v=BTBT-R28"></script>
 <script>
 (() => {
  const ok=window.BTBoard?.version==='R19';
@@ -1649,4 +1773,69 @@ Example: 2-Pick paying 3× ⇒ (1/3)^(1/2) ≈ 0.577 → 57.7 %.
  }
 })();
 </script>
-<script>(()=>{const $=id=>document.getElementById(id), values=[6,1,2,2,3,6,5,2,2,3];let under=true;function draw(){const line=Number($('hcLine').value),side=under?'Under':'Over',plot=$('hcPlot');$('hcSide').textContent=side;$('hcValue').textContent=line;$('hcTitle').textContent=side+' '+line;$('hcHits').textContent=values.filter(v=>under?v<line:v>line).length+' of 10 hits';plot.replaceChildren();for(const v of values){const b=document.createElement('div');b.className='hcBar'+((under?v<line:v>line)?' hit':'');b.style.height=(v/8*100)+'%';b.setAttribute('role','img');b.setAttribute('aria-label',v+' rushing attempts');const label=document.createElement('b');label.textContent=v;b.append(label);plot.append(b)}const t=document.createElement('div');t.className='hcThreshold';t.style.bottom=(line/8*100)+'%';plot.append(t)}$('hcSide').onclick=()=>{under=!under;draw()};$('hcLine').oninput=draw;draw()})();</script></body></html>
+<script>
+(()=>{
+ const $=id=>document.getElementById('r29'+id);
+ const data=[6,1,2,2,3,6,5,2,2,3];
+ const press=(node,yes)=>node.setAttribute('aria-pressed',String(yes));
+ function view(track){
+   press($('tab1'),!track);press($('tab2'),track);
+   $('props').hidden=track;$('track').hidden=!track;
+ }
+ $('tab1').onclick=()=>view(false);
+ $('tab2').onclick=()=>view(true);
+ $('jump').onclick=()=>{
+   view(true);$('tab2').focus({preventScroll:true});
+   $('preview').scrollIntoView({block:'nearest'});
+ };
+ let under=true;
+ function draw(){
+   const line=Number($('range').value),side=under?'Under':'Over';
+   const plot=$('plot');plot.replaceChildren();
+   let hits=0;
+   data.forEach((v,i)=>{
+     const hit=under?v<line:v>line;
+     hits+=Number(hit);
+     const bar=document.createElement('div'),label=document.createElement('b');
+     label.textContent=String(v);
+     bar.style.height=v/8*100+'%';bar.className=hit?'hit':'';
+     bar.title='Game '+(i+1)+' · '+v+' attempts · '+(hit?'Hit':'Miss');
+     bar.append(label);plot.append(bar);
+   });
+   const mark=document.createElement('i');mark.style.bottom=line/8*100+'%';plot.append(mark);
+   $('line').textContent=side+' '+line;$('value').textContent=String(line);
+   $('hits').textContent=hits+' of 10 '+(hits===1?'hit':'hits');
+   $('range').setAttribute('aria-valuetext',side+' '+line);
+   plot.setAttribute('aria-label','Rushing attempts, oldest to latest. '+data.join(', ')+'. '+$('hits').textContent+' for '+side+' '+line);
+   press($('under'),under);press($('over'),!under);
+ }
+ $('under').onclick=()=>{under=true;draw()};
+ $('over').onclick=()=>{under=false;draw()};
+ $('range').oninput=draw;draw();
+ const today=new Date(),year=today.getFullYear(),month=today.getMonth();
+ const first=new Date(year,month,1).getDay(),count=new Date(year,month+1,0).getDate();
+ let chosen=today.getDate();
+ const days=$('days'),buttons=[];
+ const monthName=today.toLocaleDateString('en-US',{month:'short'});
+ const cash=n=>(n/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
+ function update(){
+   buttons.forEach((b,i)=>press(b,i+1===chosen));
+   const stake=$('stake'),paid=$('paid');
+   const ok=[stake,paid].every(x=>x.value!==''&&x.validity.valid&&Number.isFinite(x.valueAsNumber));
+   const net=ok?Math.round(paid.valueAsNumber*100)-Math.round(stake.valueAsNumber*100):0;
+   $('track').dataset.outcome=!ok?'':net>0?'profit':net<0?'loss':'even';
+   $('net').textContent='Net '+(ok?(net>0?'+':'')+cash(net):'—');
+   $('month').textContent=monthName+' '+chosen+', '+year;
+ }
+ for(const day of ['Su','Mo','Tu','We','Th','Fr','Sa']){
+   const name=document.createElement('span');name.textContent=day;days.append(name);
+ }
+ for(let i=1;i<=count;i++){
+   const b=document.createElement('button');b.type='button';b.textContent=String(i);
+   if(i===1)b.style.gridColumnStart=String(first+1);
+   b.setAttribute('aria-label',monthName+' '+i+', '+year);
+   b.onclick=()=>{chosen=i;update()};days.append(b);buttons.push(b);
+ }
+ $('stake').oninput=$('paid').oninput=update;update();
+})();
+</script></body></html>

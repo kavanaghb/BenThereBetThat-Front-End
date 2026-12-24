@@ -179,6 +179,7 @@ function updatePositiveEvButton() {
 }
 
 function applyGameLinesView() {
+  if(r25Active())return r25Render();
   const selectedSport = document.getElementById("sportSelect")?.value;
   const ncaab = selectedSport === "basketball_ncaab" &&
     currentGameLines.length > 0 && !isMarketEvMode(currentGameLines?.[0]?.mode);
@@ -673,6 +674,7 @@ function setVisibleBooks(bookKeys) {
 // 📈 Game Lines EV — Rendering + Pick Tracker Integration
 // =====================================================
 async function glFetchSlate(){
+  if(r25Active())return r25Load();
   const container=document.getElementById('gameLinesResults');
     const dateInput =
       document.getElementById("gameLinesDate");
@@ -1073,6 +1075,7 @@ function formatEdge(edge, teamSpread) {
 // =====================================================
 
 function renderGameLines() {
+  if(r25Active())return r25Render();
   if(!currentGameLines.length){
     for(const id of ['gameLinesCardView','gameLinesResults','ncaabForecastBoard'])document.getElementById(id).replaceChildren();
     applyGameLinesView();return;
@@ -1469,24 +1472,10 @@ if (addBtn) {
       // Default suggestion from first visible book
       const defaultSpread = game.books?.[team]?.[firstBook];
 
-      // Prompt user
-      const userInput = prompt(
-        `Enter spread you bet for ${team}:\n\nExample: +4.5 or -3.0`,
-        defaultSpread ?? ""
-      );
-
-      if (userInput === null) {
-        return; // user cancelled
-      }
-
-      // ✅ Convert user input to numeric spread
-      const spread = Number(userInput);
-
-      if (isNaN(spread)) {
-        alert("Invalid line value.");
-        console.error("Invalid spread:", userInput);
-        return;
-      }
+      if(!game.game_date)return alert('Refresh the game date first.');
+      const cash=await bt203Money(team+' · '+game.event_title,Number.isFinite(parseFloat(defaultSpread))?parseFloat(defaultSpread):'');
+      if(!cash)return;
+      const spread=cash.spread;
 
       // ✅ FIX: ensure sport is always defined
       const selectedSport =
@@ -1538,7 +1527,7 @@ if (addBtn) {
 
       const session = sessionResponse?.data?.session;
 
-      console.log("Supabase session:", session);
+      
 
       if (!session || !session.access_token) {
 
@@ -1560,14 +1549,14 @@ if (addBtn) {
 
         body: JSON.stringify({
 
-          slip_type: "regular",
+          ...cash,auto_game:true,slip_type: "regular",
 
           platform: "sportsbook",
 
           // ✅ REQUIRED for backend
           sport: selectedSport,
 
-          title: `${team} vs ${game.event_title}`,
+          title: `${team} ${spread>0?"+":""}${spread} · ${game.event_title}`,
 
           picks: [pick]
 
@@ -8131,6 +8120,11 @@ function attachMlbAddHandler(rowElement, game, pick) {
         || document.getElementById("sportSelect")?.value
         || "baseball_mlb";
 
+      if(!game.game_date)return alert('Refresh the game date first.');
+      const spreadMarket=['spread','spreads'].includes(pick.market);
+      const cash=await bt203Money(pick.pick_label+' · '+game.event_title,spreadMarket?(pick.point??''):null,
+        selectedSport==='baseball_mlb'&&!game.game_pk&&!game.model_context?.probable_game_pk,pick.best_price);
+      if(!cash)return;
       const trackerPick = {
         sport: selectedSport,
         event: game.event_title,
@@ -8140,20 +8134,18 @@ function attachMlbAddHandler(rowElement, game, pick) {
             ? (
                 game.model_context?.probable_game_pk
                 ?? game.game_pk
-                ?? null
+                ?? cash.pk ?? null
               )
             : null,
         game_date: game.game_date,
         commence_time:
-          game.game_timestamp
-          ?? game.commence_time
-          ?? null,
+          game.game_timestamp ? new Date(game.game_timestamp*1000).toISOString() : game.commence_time??null,
         home_team: game.home_team,
         away_team: game.away_team,
         player: pick.selection,
         market: pick.market,
         outcome: pick.selection,
-        line: pick.point ?? null,
+        line: spreadMarket?cash.spread:pick.point??null,
         odds: pick.best_price,
         sportsbook:
           pick.best_book_name
@@ -8170,11 +8162,11 @@ function attachMlbAddHandler(rowElement, game, pick) {
               `Bearer ${session.access_token}`
           },
           body: JSON.stringify({
-            slip_type: "regular",
+            ...cash,auto_game:true,slip_type: "regular",
             platform: "sportsbook",
             sport: selectedSport,
             title:
-              `${pick.pick_label} — ${game.event_title}`,
+              `${spreadMarket?pick.selection+" "+cash.spread:pick.pick_label} — ${game.event_title}`,
             picks: [trackerPick]
           })
         }
@@ -8842,13 +8834,13 @@ function renderQuickPicksView() {
     btn.disabled=true;let saved=false;
     try{
       const mlb=['baseball_mlb','mlb'].includes(league);
-      const m=await bt203Money(value.selection+' · '+game.event_title,isSpread?Number(line):null,mlb&&!game.game_pk);
+      const m=await bt203Money(value.selection+' · '+game.event_title,isSpread?Number(line):null,mlb&&!game.game_pk&&!game.model_context?.probable_game_pk,row?.best_price);
       if(!m)return;
       const session=(await window.supabase.auth.getSession())?.data?.session;
       if(!session?.access_token)return alert('Sign in before saving.');
       const selected=isSpread?m.spread:line??null;
       const pick={sport:league,event:game.event_title,event_id:game.event_id,game_date:game.game_date,player:team,market,outcome:team,line:selected,
-       game_pk:mlb?(game.game_pk||m.pk||null):null,home_team:game.home_team,away_team:game.away_team,
+       game_pk:mlb?(game.game_pk||game.model_context?.probable_game_pk||m.pk||null):null,home_team:game.home_team,away_team:game.away_team,
        commence_time:game.game_timestamp?new Date(game.game_timestamp*1000).toISOString():null};
       const title=team+' '+(selected==null?'ML':(isSpread&&selected>0?'+':'')+selected)+' · '+game.event_title;
       const res=await fetch(window.API_BASE+'/api/slips/manual',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
@@ -9201,7 +9193,8 @@ function glAddLogos(root,game){
 }
 
 // Optional cash fields. Return includes stake. An actual payout always takes priority.
-function bt203Money(label,spread=null,mlb=false){
+// BTBT-R25E
+function bt203Money(label,spread=null,mlb=false,american=null){
  return new Promise(resolve=>{
   const d=document.createElement('dialog');
   d.style.cssText='box-sizing:border-box;width:min(420px,94vw);padding:22px;border-radius:18px;background:white;color:#142744;border:1px solid #d6dfed;box-shadow:0 14px 70px #10204044;max-height:90dvh;overflow:auto;margin:auto';
@@ -9220,7 +9213,39 @@ function bt203Money(label,spread=null,mlb=false){
   if(spread!==null)el.spread.value=spread;
   const show=()=>{const has=el.paid.value!==''&&el.stake.value!=='';
    d.querySelector('.explain').textContent=has?(el.kind.value==='actual'?'Calendar profit now: $':'Profit if won: $')+(+el.paid.value- +el.stake.value).toFixed(2)+(el.kind.value==='actual'?'':' · A loss returns $0. A push refunds the wager.'):'Leave both blank to track picks only. Calendar profit requires both amounts.';};
-  f.oninput=show;show();
+  const price=document.createElement('label');
+  price.textContent='American odds · optional';
+  const odds=document.createElement('input');
+  odds.type='text';odds.placeholder='Example −110 or +150';odds.maxLength=10;
+  if(Number.isFinite(+american)&&Math.abs(+american)>=100)odds.value=String(american);
+  price.append(odds);el.stake.parentElement.after(price);
+  const hint=document.createElement('small');
+  hint.textContent='Check the price on your ticket. Total return includes the wager. You can edit it directly.';
+  price.append(hint);
+  let calculated=false;
+  const recalc=e=>{
+    const field=e?.target;
+    if(field===el.paid)calculated=false;
+    if(field===el.kind||(field&&field===el.spread)){
+      if(calculated||field===el.kind)el.paid.value='';
+      if((field&&field===el.spread))odds.value='';
+      calculated=false;
+    }
+    odds.disabled=el.kind.value==='actual';
+    const raw=odds.value.trim().replace('−','-'),a=Number(raw);
+    const ok=/^[+-]?[0-9]+$/.test(raw)&&Math.abs(a)>=100;
+    odds.setCustomValidity(!odds.disabled&&raw&&!ok?'Use American odds such as -110 or +150.':'');
+    if(!odds.disabled&&(field===odds||field===el.stake||field===el.kind)){
+      if(calculated)el.paid.value='';
+      if(ok&&el.stake.value&&+el.stake.value>0&&(!el.paid.value||field===odds)){
+        const cents=Math.round(+el.stake.value*100);
+        el.paid.value=((cents+Math.round(cents*(a>0?a/100:100/-a)))/100).toFixed(2);
+        calculated=true;
+      }
+    }
+    show();
+  };
+  f.oninput=recalc;recalc();
   let answer=null;
   d.onclose=()=>{d.remove();resolve(answer)};
   f.querySelector('button').onclick=()=>d.close();
@@ -9228,3 +9253,141 @@ function bt203Money(label,spread=null,mlb=false){
   d.showModal();
  });
 }
+
+
+// R25C NBA
+function r25Active(){
+ const active=document.getElementById('sportSelect')?.value==='basketball_nba';
+ document.getElementById('slate')?.classList.toggle('r25nba',active);
+ if(!active) document.getElementById('r25board')?.replaceChildren();
+ return active;
+}
+async function r25Load(){
+ const day=document.getElementById('gameLinesDate').value;
+ currentGameLines=[];
+ r25Render();
+
+ const today=getGameLinesCentralTodayYMD();
+ const until=new Date(today+'T12:00:00Z');
+ until.setUTCDate(until.getUTCDate()+1);
+ if(day!==today&&day!==until.toISOString().slice(0,10)){
+   document.getElementById('r25board').textContent='NBA pregame lines cover today and tomorrow (Central).';
+   return;
+ }
+ const result=await glAccountR25(day);
+ if(!Array.isArray(result))throw Error('Invalid NBA data');
+ if(!r25Active()||document.getElementById('gameLinesDate').value!==day)return;
+ currentGameLines=result;
+ r25Render();
+}
+async function glAccountR25(day){
+ const {data:{session}}=await window.supabase.auth.getSession();
+ if(!session?.access_token)throw Error('Sign in required');
+ const res=await fetch(window.API_BASE+'/api/nba-game-lines?date='+encodeURIComponent(day),{
+   cache:'no-store',signal:AbortSignal.timeout(55000),headers:{Authorization:'Bearer '+session.access_token}});
+ if(!res.ok){
+   document.getElementById('r25board').textContent='NBA request '+res.status+' · '+(res.status===403?'Check membership.':'Check the API logs and refresh.');
+   throw Error('NBA '+res.status);
+ }
+ return res.json();
+}
+let r25Kind='all',r25Timer;
+const r25Expired=g=>!g.fetched||g.odds_stale||Date.now()>=g.game_timestamp*1000||Date.now()>=g.fetched*1000+60000;
+const r25Label=r=>r.selection+(r.point==null?' ML':' '+(r.market==='spreads'&&r.point>0?'+':'')+r.point);
+async function r25Save(g,r,btn){
+ if(r25Expired(g))return alert('Refresh lines before saving.');
+ btn.disabled=true;
+ let saved=false;
+ try{
+  const spread=r.market==='spreads';
+  const money=await bt203Money(r25Label(r)+' · '+g.event_title,spread?r.point:null,false,r.price);
+  if(!money)return;
+  if(r25Expired(g))return alert('Lines aged while the dialog was open. Refresh and check again.');
+  const {data:{session}}=await window.supabase.auth.getSession();
+  if(!session?.access_token)throw Error('Sign in first.');
+  const line=spread?money.spread:r.point;
+  const pick={sport:'basketball_nba',event:g.event_title,event_id:g.event_id,game_date:g.game_date,
+   player:r.selection,market:r.market,outcome:r.selection,line,home_team:g.home_team,away_team:g.away_team,
+   commence_time:new Date(g.game_timestamp*1000).toISOString()};
+  const title=r25Label({...r,point:line})+' · '+g.event_title;
+  const res=await fetch(window.API_BASE+'/api/slips/manual',{method:'POST',signal:AbortSignal.timeout(20000),
+   headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
+   body:JSON.stringify({...money,slip_type:'regular',auto_game:true,platform:'regular',title,picks:[pick]})});
+  if(!res.ok)throw Error('Save failed');
+  saved=true;r.saved=true;btn.textContent='Saved to tracker';
+  try{localStorage.setItem('bt203Refresh',String(Date.now()))}catch{}
+ }catch{alert('Save unconfirmed. Check your Pick Tracker before retrying.')}
+ finally{btn.disabled=saved||r25Expired(g)}
+}
+function r25Render(){
+ const id=s=>document.getElementById(s), board=id('r25board');
+ if(!board)return;
+ clearTimeout(r25Timer);
+ board.replaceChildren();
+ updatePositiveEvButton();
+ const quick=currentViewMode!=='table';
+ for(const [name,on] of [['quickPicksViewBtn',quick],['tableViewBtn',!quick]]){
+  id(name).classList.toggle('active',on);
+  id(name).setAttribute('aria-pressed',String(on));
+ }
+ const add=(par,tag,label='',cls='')=>{const x=document.createElement(tag);x.textContent=label;x.className=cls;par.append(x);return x};
+ const pct=n=>n==null?'—':(n*100).toFixed(1)+'%';
+ const games=currentGameLines.filter(g=>g.rows&&g.game_date===id('gameLinesDate').value);
+ if(!games.length)return;
+ const nav=add(board,'div','','rnNav');
+ for(const [v,label] of [['all','All markets'],['h2h','Moneyline'],['spreads','Spreads'],['totals','Totals']]){
+  const b=add(nav,'button',label);b.type='button';b.setAttribute('aria-pressed',String(r25Kind===v));
+  b.onclick=()=>{r25Kind=v;r25Render()};
+ }
+ const warn=add(board,'p','','rnWarning');
+ add(board,'p','Experimental · '+(quick?'Highest estimated EV per game. Expand for other lines.':'All matching lines per game.')+' Vegas is the average no-vig probability at the same line. EV requires two books and excludes whole-number spreads and totals. Scores assume the listed home court unless marked neutral by the feed.');
+ const grid=add(board,'div','','rnGrid');
+ const all=games.filter(g=>g.event_title.toLowerCase().includes(searchFilter)).map(g=>({
+   g,rows:g.rows.filter(r=>(r25Kind==='all'||r.market===r25Kind)&&(!positiveEvOnly||(!r25Expired(g)&&r.ev>0)))
+ })).filter(v=>!positiveEvOnly||v.rows.length);
+ const best=v=>v.rows.find(r=>r.ev!=null)?.ev??-Infinity;
+ all.sort((a,b)=>best(b)-best(a)||a.g.game_timestamp-b.g.game_timestamp);
+ if(!all.length)add(grid,'p','No matches. Try clearing the search or +EV filter.');
+ const items=[];
+ for(const {g,rows} of all){
+   const card=add(grid,'article','','rnCard'), p=g.projection;
+   const top=add(card,'div','','rnTop');
+   add(top,'small',new Date(g.game_timestamp*1000).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'})+' CT · '+g.version);
+   for(const [t,pts,pr] of [[g.away_team,p?.away_score,p?.away_win_prob],[g.home_team,p?.home_score,p?.home_win_prob]]){
+    const row=add(top,'div','','rnTeam');add(row,'b',t);add(row,'strong',p?pts.toFixed(1)+' · '+pct(pr):'—');
+   }
+   if(p){
+    const bar=add(top,'div','','rnBar');add(bar,'i').style.width=p.away_win_prob*100+'%';
+    add(top,'small','Home spread '+(p.home_spread>0?'+':'')+p.home_spread.toFixed(1)+' · Total '+p.total.toFixed(1)+' · Pace '+p.pace.toFixed(1));
+   }else add(top,'small',g.status);
+   const notice=add(card,'p','','rnWarning');
+   const details=add(card,'details');
+   add(details,'summary','Model details'+(quick?' & other lines':''));
+   add(details,'p','Team data through '+(g.through||'unknown')+'. '+(p?'Home / away games: '+p.home_games+' / '+p.away_games+'. Rest days: '+p.home_rest+' / '+p.away_rest+'. ':'')+'No lineup or injury adjustments. Spread and total chances use historical error estimates. Playoff totals are less reliable.');
+   if(!rows.length)add(card,'p','No matching prices.');
+   if(quick&&rows.length&&!(rows[0].ev>0))add(card,'p','Research only · No positive EV estimate.');
+   rows.forEach((r,i)=>{
+    const box=add(quick&&i?details:card,'div','','rnOffer');
+    add(box,'b',r25Label(r)+'  ('+(r.price>0?'+':'')+r.price+')');
+    add(box,'small',r.book+' · '+r.books+' matched book'+(r.books===1?'':'s'));
+    add(box,'div','Model '+pct(r.prob)+' · Vegas '+pct(r.vegas)+' · EV '+(r.ev==null?'—':r.ev.toFixed(1)+'%'));
+    const b=add(box,'button',r.saved?'Saved to tracker':'Add to Pick Tracker');
+    b.type='button';b.disabled=!!r.saved;b.onclick=()=>r25Save(g,r,b);
+   });
+   items.push({g,card,notice});
+ }
+ function expire(){
+   if(!r25Active()||!board.contains(grid))return;
+   let fresh=false,expired=false;
+   for(const {g,card,notice} of items){
+     if(!r25Expired(g)){fresh=true;continue}
+     expired=true;
+     notice.textContent=Date.now()>=g.game_timestamp*1000?'Pregame closed':'Previous prices · Refresh to check';
+     card.querySelectorAll('button').forEach(b=>b.disabled=true);
+   }
+   warn.textContent=expired?'Some prices have expired. Use Refresh lines for current estimates.':'';
+   if(fresh)r25Timer=setTimeout(expire,1000);
+ }
+ expire();
+}
+

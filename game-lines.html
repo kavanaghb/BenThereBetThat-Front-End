@@ -2608,6 +2608,31 @@ tbody
 }
 </style>
 
+<style>
+#r25board{display:none}
+#slate.r25nba #r25board{display:block;color:#132744;font:15px/1.5 system-ui;text-align:left;margin:16px 0}
+#slate.r25nba :is(#glMarket,#gameLinesQuickPicks,#gameLinesResults,#gameLinesCardView,#ncaabForecastBoard,.glFold,#gameLinesTimestamp){display:none!important}
+#r25board .rnNav{display:flex;gap:7px;flex-wrap:wrap}
+#r25board button{padding:10px 14px;min-height:44px;font:600 14px system-ui;cursor:pointer;background:#244db9;color:#fff;border:0;border-radius:10px}
+#r25board button:disabled{background:#677286;cursor:default}
+#r25board .rnNav button[aria-pressed=false]{background:#e4ebfa;color:#173165}
+#r25board .rnGrid{display:grid;gap:16px;align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr))}
+#r25board .rnCard{min-width:0;color:#172945;background:white;border:1px solid #d9e3f3;border-radius:18px;overflow:hidden}
+#r25board .rnTop{padding:18px;background:linear-gradient(125deg,#10203b,#1f4079)}
+#r25board .rnTop *{color:#fff!important}
+#r25board .rnTeam{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:9px 0}
+#r25board .rnTeam strong{white-space:nowrap;color:#85ebc7!important}
+#r25board .rnBar{border-radius:5px;background:#7895e4;height:7px;overflow:hidden;margin:12px 0}
+#r25board .rnBar i{display:block;background:#76e5c1;height:100%}
+#r25board small{display:block;font-size:13px}
+#r25board .rnOffer,#r25board summary,#r25board .rnCard p{padding:12px 16px;border-top:1px solid #e2eaf5}
+#r25board .rnOffer *:not(button),#r25board p{color:#233e60}
+#r25board summary{color:#1f4fbb;font-weight:650;cursor:pointer}
+#r25board .rnOffer button{margin-top:9px;width:100%}
+#r25board .rnWarning{font-weight:700;color:#884415}
+#r25board .rnWarning:empty{display:none}
+</style>
+
 </head>
 
 
@@ -2651,6 +2676,7 @@ tbody
  <section class="glBar" aria-label="Slate controls">
   <fieldset id="glScope">
    <label>Sport<select id="sportSelect"><option value="basketball_ncaab">College Basketball</option>
+<option value="basketball_nba">NBA Game Lines EV+</option>
     <option value="americanfootball_ncaaf">College Football EV</option>
     <option value="baseball_mlb">MLB Game Picks</option>
   </select></label>
@@ -2660,6 +2686,7 @@ tbody
   <div class="glSearch"><input id="gameSearchInput" aria-label="Search teams" type="search" placeholder="Find a team"><button id="gameLinesPositiveEvOnly" aria-pressed="false">Spread leans</button></div>
  </section>
  <div id="glStatus" role="status"></div>
+<section id="r25board" aria-label="NBA game lines"></section>
  <div class="glRow">
   <div class="glTabs" role="group" aria-label="Results layout"><button id="quickPicksViewBtn">Quick Picks</button><button id="tableViewBtn">Full table</button></div>
   <details class="glFold"><summary>Filters &amp; tools</summary>
@@ -2948,7 +2975,7 @@ tbody
 <!-- Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-<script src="game-lines.js?v=18"></script>
+<script src="game-lines.js?v=BTBT-R25E"></script>
 
 
 </body>
