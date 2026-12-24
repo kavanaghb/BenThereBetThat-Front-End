@@ -430,6 +430,94 @@ body:has(#pickTrackerBar:not(.hidden)) #main-content{padding-bottom:170px}
 </style><style>
 #btHome main{gap:5%;text-align:left}#btHome main>div{min-width:0;max-width:unset}#btHome main :is(h1,p){text-align:left}#btHome main>div:first-child p{margin:16px 0 24px}#btHome #homeChart{background:linear-gradient(145deg,#213e75,#0b172c 75%);color:#f5f8ff;border-radius:22px;padding:clamp(16px,3vw,28px);box-shadow:0 20px 48px #142d5830;max-width:490px;width:100%;margin:auto}#btHome #homeChart small{color:#b8cdf8;font-size:10px}#btHome #homeChart h2{color:white;font-size:29px;margin:8px 0;text-align:left}.hcSub,.hcAxis{color:#b8cbe8;font-size:12px}.hcControls{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:18px 0}.hcControls label{font-size:12px;color:#dbe7ff}.hcControls input{width:100%;accent-color:#66d9b0}.hcMeta,.hcAxis{display:flex;justify-content:space-between;gap:8px}.hcMeta{font-size:14px}#hcHits{color:#78e3b8}#hcPlot{position:relative;height:145px;display:flex;align-items:end;gap:5px;margin-top:18px;border-bottom:1px solid #7890b5}.hcBar{position:relative;flex:1;background:#8196b3;border-radius:4px 4px 0 0;min-width:0}.hcBar.hit{background:#64d7ac}.hcBar b{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:11px;color:white}.hcThreshold{position:absolute;left:0;right:0;border-top:1px dashed white;z-index:1;pointer-events:none}.hcAxis{margin-top:8px}#btHome #homeChart p{font-size:12px;color:#c0d0e8;margin:14px 0 0;text-align:left}.btMatchLogos{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}.btMatchLogos img{width:34px;height:34px;object-fit:contain;flex:none}.btMatchLogos span{font-size:12px}@media(max-width:760px){#btHome main>div:first-child :is(h1,p){text-align:center}#btHome main>div:first-child p{margin:16px auto 24px}#btHome #homeChart{max-width:490px}}
 </style><style>
+/* R23 · scoped to the public homepage and its authentication dialog */
+body:has(#publicLanding:not([style*="display: none"]):not([style*="display:none"])){margin:0!important;padding:0!important}
+#publicLanding{background:radial-gradient(ellipse at 83% 37%,#d9e6ff 0%,transparent 44%),linear-gradient(155deg,#fff 36%,#f3f7ff);width:100%;min-height:100vh}
+#btHome{max-width:1260px;padding-inline:clamp(18px,5vw,64px);margin:auto}
+#btHome .word{display:flex;align-items:center;font-size:clamp(17px,2vw,23px);letter-spacing:-.9px;white-space:nowrap}
+#btHome .word svg{margin-right:10px}
+#btHome #openAuthBtn{background:white;color:#1c3d91;border:1px solid #bbcbee;padding:10px 23px;border-radius:11px}
+#btHome main{display:grid;grid-template-columns:1.19fr 1fr;gap:5%;align-items:center;padding:clamp(36px,5vw,72px) 0}
+#btHome main .btIntro{text-align:left;margin:0;max-width:100%}
+#btHome .btIntro>small,#btHome .btPlatforms small{display:flex;align-items:center;text-transform:uppercase;font-size:11px;font-weight:700;letter-spacing:1.65px}
+#btHome .btIntro>small:before{content:'';width:24px;height:3px;margin-right:9px;border-radius:2px;background:#3059cd}
+#btHome main h1{font-size:clamp(32px,4.25vw,57px);line-height:1.1;text-align:left;letter-spacing:-.055em;margin:19px 0}
+#btHome main .btIntro p{font-size:clamp(16px,1.36vw,18px);line-height:1.65;max-width:510px;text-align:left;margin:0 0 25px}
+#btHome .btActions{display:flex;align-items:center;gap:10px 22px;flex-wrap:wrap}
+#btHome .btActions button{gap:10px;box-shadow:0 8px 22px #2850cb26;background:#244ecc;min-height:54px}
+#btHome .btActions a{gap:7px;color:#203f8e;font-size:14px;text-decoration:none}
+#btHome .btActions a:hover{text-decoration:underline}
+#btHome .btIntro .fine{font-size:12px;text-align:left}
+#btHome .btPlatforms{margin-top:27px;border-top:1px solid #dce5f6;padding-top:20px}
+#btHome .btPlatforms small{color:#5b708e;font-size:10px;letter-spacing:1.3px}
+#btHome .btPlatforms div{display:flex;align-items:center;gap:14px;margin-top:8px;font-size:16px;font-weight:700;letter-spacing:-.4px;color:#263e65}
+#btHome .btPlatforms i{display:block;width:4px;height:4px;border-radius:50%;background:#92a9d0}
+#btHome #homeChart{background:radial-gradient(ellipse at 0% 0%,#243f77,transparent 76%),#0c1b35;padding:22px 26px 24px;max-width:520px;border-radius:24px;box-shadow:0 24px 50px -14px #112d6344;text-align:left}
+#homeChart [hidden]{display:none!important}
+#btHome #homeChart section{margin:0;padding:0;border:0;background:none;box-shadow:none;min-height:370px}
+#btHome #homeChart h2{font-size:27px;line-height:1.25;margin:0 0 3px}
+#btHome #homeChart p{line-height:1.55;font-size:12px;margin:14px 0 0;color:#bdcfe9}
+#btHome .btSwitch,#btHome .btSides{display:flex;background:#05132b99;border:1px solid #ffffff17;border-radius:12px;padding:4px;gap:2px}
+#btHome #homeChart button{flex:1;min-height:40px;padding:6px 3px;background:none;color:#cad9f4;font-size:13px;white-space:nowrap;border-radius:8px;transform:none}
+#btHome #homeChart button[aria-pressed=true]{background:#345fd6;color:white;box-shadow:inset 0 1px #ffffff27}
+#btHome #homeChart button:hover{color:#fff;background:#3455a4}
+#btHome .btPerson,#btHome .btAdjust{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#btHome .btPerson{margin:22px 0}
+#btHome .btTag{border:1px solid #a7c7fc42;border-radius:30px;color:#c4d9ff;font-size:11px;padding:5px 11px;white-space:nowrap;font-weight:600}
+#btHome #hcPlot{background:repeating-linear-gradient(0deg,transparent 0,transparent calc(25% - 1px),#ffffff12 calc(25% - 1px),#ffffff12 25%);height:135px;gap:7px;margin-top:8px}
+#btHome .hcBar.hit{background:linear-gradient(#7be6c2,#46c39c)}
+#btHome .hcBar{border-radius:5px 5px 0 0;background:#6d86aa}
+#btHome .hcThreshold{border-top-color:#e2ebff}
+#btHome .hcBar b{font-size:12px;bottom:calc(100% + 2px)}
+#btHome .hcMeta{align-items:center;font-size:15px;color:#fff}
+#btHome #hcHits,#btHome #btEdge,#btHome #btNet{color:#7cebc1}
+#btHome .btAdjust{margin-top:17px;border-top:1px solid #ffffff20;padding-top:15px;gap:12px}
+#btHome #homeChart .btSides button{min-height:34px;padding:5px 11px}
+#btHome #homeChart label{font-size:13px;white-space:nowrap;color:#d7e6ff;font-weight:400;margin:0}
+#btHome #hcLine{flex:1;width:0;min-width:48px;accent-color:#67e0bc;margin:0;padding:0;height:36px;cursor:pointer;box-shadow:none;background:transparent}
+#btHome #homeChart input:focus-visible{outline:2px solid #9bdcff;outline-offset:2px}
+#btHome .btBox{padding:20px;border-radius:16px;background:#ffffff0a;border:1px solid #ffffff26}
+#btHome .btInputs{display:flex;gap:14px;margin:18px 0}
+#btHome .btInputs label{flex:1;min-width:0}
+#btHome .btInputs input{width:100%;min-width:0;padding:10px;font:600 16px Poppins,Arial;color:#122448;background:white;border-radius:9px;margin:6px 0;border:0}
+#btHome #btEdge{font-size:14px;min-height:42px}
+#btHome .price{background:#fff;border:1px solid #d8e3f6;padding:25px 32px;box-shadow:0 6px 22px #2f4e8709}
+#btHome .price p{font-size:14px}
+#btHome footer{line-height:1.65}
+#auth-container.auth-modal-overlay .auth-card{border-radius:20px;max-height:88dvh;max-width:420px;width:min(420px,94vw);text-align:center;background:white;color:#122448}
+#auth-container .auth-form input{font-size:16px;color:#102143;background:#f6f9ff;border:1px solid #cbd9ed;border-radius:10px;box-sizing:border-box;width:100%}
+#auth-container .auth-form h2{font-size:20px;color:#102143;margin:0}
+#auth-container .auth-form>button{width:100%;margin:6px 0 0;min-height:46px;background:#244ecc;color:white;border-radius:10px}
+#auth-container .login-disclaimer,#auth-container .auth-free-note{color:#4a607d;font-size:12px}
+@media(max-width:970px){
+#btHome main{grid-template-columns:1fr 1fr;gap:3%}
+#btHome #homeChart{padding:16px}
+#btHome .btActions{gap:5px 12px}
+#btHome #homeChart button{font-size:12px}
+#btHome #homeChart .btSides button{padding-inline:7px}
+}
+@media(max-width:800px){
+#btHome{max-width:600px}
+#btHome main{display:flex;flex-direction:column;gap:28px;padding:32px 0}
+#btHome main .btIntro{width:100%;display:flex;flex-direction:column;align-items:center}
+#btHome main h1{font-size:clamp(27px,8.5vw,47px);text-align:center;margin:13px 0}
+#btHome main .btIntro p{text-align:center;margin:0 auto 17px;font-size:15px}
+#btHome .btIntro .fine{text-align:center;font-size:11px;margin:8px 0}
+#btHome .btActions{width:100%;justify-content:center;display:contents}
+#btHome .btActions a{order:3;min-height:32px;font-size:13px}
+#btHome #tryMlbFreeLandingBtn{width:100%}
+#btHome .btPlatforms{display:none}
+#btHome .price{padding:21px}
+#btHome nav{padding-block:13px}
+#btHome #openAuthBtn{font-size:13px;padding:8px 13px;min-height:42px}
+#btHome .word svg{width:29px;height:29px;margin-right:6px}
+#btHome .btIntro>small{font-size:10px}
+#btHome #homeChart section{min-height:0}
+#btHome #hcPlot{gap:4px}
+}
+@media(max-width:400px){#btHome #homeChart button{font-size:11px}#btHome .btAdjust{gap:7px}#btHome #homeChart .btSides button{padding-inline:6px}#btHome .btBox{padding:13px}#btHome #homeChart label{font-size:12px}}
+
+</style><style>
 /* BTBT-R28 */
 #main-content #hub .stat .benCompare,#playerSheet .benCompare{
  display:block!important;box-sizing:border-box;max-width:100%;width:fit-content;margin:5px auto 0;padding:4px 8px;
@@ -603,7 +691,7 @@ body:has(#pickTrackerBar:not(.hidden)) #main-content{padding-bottom:170px}
   <p>Use <b>BETTHAT</b> at checkout. Card required. Premium renews automatically at <b>$9.99/month</b> unless you cancel before renewal. Confirm $0 due today before subscribing.</p></div>
   <div><button id="navTryFreeBtn" type="button">Create an account →</button><div class="fine">Subscribe separately after signing in.</div></div>
  </section>
- <footer><a href="https://www.youtube.com/watch?v=x_f_MpR_Gzs" target="_blank" rel="noopener noreferrer">▷ Watch the walkthrough</a><div>Ben There Bet That provides sports analytics for information and entertainment. We do not accept wagers, offer fantasy contests or facilitate real-money gaming.<br>© 2026 Ben There Bet That. All rights reserved.</div></footer>
+ <footer><a href="https://youtu.be/Lb0oUqUcjoU" target="_blank" rel="noopener noreferrer">▷ Watch the walkthrough</a><div>Ben There Bet That provides sports analytics for information and entertainment. We do not accept wagers, offer fantasy contests or facilitate real-money gaming.<br>© 2026 Ben There Bet That. All rights reserved.</div></footer>
 </div>
 </section>
 
@@ -652,7 +740,7 @@ body:has(#pickTrackerBar:not(.hidden)) #main-content{padding-bottom:170px}
 </h1>
 
     <p class="app-subtitle">
-      SMART SPORTS INSIGHTS • REAL-TIME EDGE
+      Compare the Market. Find the Edge.
     </p>
 
 
@@ -668,7 +756,7 @@ body:has(#pickTrackerBar:not(.hidden)) #main-content{padding-bottom:170px}
 
       <input
         type="email"
-        id="signin-email"
+        id="signin-email" aria-label="signin email"
         placeholder="Email"
         autocomplete="email"
         required
@@ -676,7 +764,7 @@ body:has(#pickTrackerBar:not(.hidden)) #main-content{padding-bottom:170px}
 
       <input
         type="password"
-        id="signin-password"
+        id="signin-password" aria-label="signin password"
         placeholder="Password"
         autocomplete="current-password"
         required
@@ -721,7 +809,7 @@ body:has(#pickTrackerBar:not(.hidden)) #main-content{padding-bottom:170px}
 
       <input
         type="email"
-        id="signup-email"
+        id="signup-email" aria-label="signup email"
         placeholder="Email"
         autocomplete="email"
         required
@@ -729,7 +817,7 @@ body:has(#pickTrackerBar:not(.hidden)) #main-content{padding-bottom:170px}
 
       <input
         type="password"
-        id="signup-password"
+        id="signup-password" aria-label="signup password"
         placeholder="Password"
         autocomplete="new-password"
         required
@@ -737,7 +825,7 @@ body:has(#pickTrackerBar:not(.hidden)) #main-content{padding-bottom:170px}
 
       <input
         type="password"
-        id="signup-confirm"
+        id="signup-confirm" aria-label="signup confirm"
         placeholder="Confirm Password"
         autocomplete="new-password"
         required
@@ -1265,7 +1353,7 @@ body:has(#pickTrackerBar:not(.hidden)) #main-content{padding-bottom:170px}
 </div>
 </div>
 </div> <!-- closes subscription-container -->
-<div class="memberHelp"><h2>Help &amp; support</h2><div class="memberButtons"><a href="https://www.youtube.com/watch?v=x_f_MpR_Gzs"
+<div class="memberHelp"><h2>Help &amp; support</h2><div class="memberButtons"><a href="https://youtu.be/Lb0oUqUcjoU"
        target="_blank"
        rel="noopener noreferrer">
       ▶ Getting Started Tutorial
