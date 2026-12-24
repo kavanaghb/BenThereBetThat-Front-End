@@ -8778,6 +8778,9 @@ function btbtQuickCompare(a, b, field, direction) {
   else difference = String(av).localeCompare(String(bv), undefined, { numeric: true, sensitivity: "base" });
   return (direction === "asc" ? difference : -difference) || (a.originalIndex - b.originalIndex);
 }
+function bt30Research(game) {
+  return !game.is_live && (game.mode==='ncaaf_market'||game.sport==='americanfootball_ncaaf'||document.getElementById('sportSelect')?.value==='americanfootball_ncaaf');
+}
 function renderQuickPicksView() {
   const panel = document.getElementById("gameLinesQuickPicks");
   if (!panel) return;
@@ -8792,7 +8795,23 @@ function renderQuickPicksView() {
     value: ncaab ? btbtQuickNcaabModel(game) : btbtQuickMarketModel(game)
   }));
   if (btbtQuickSort.field) items.sort((a,b) => btbtQuickCompare(a,b,btbtQuickSort.field,btbtQuickSort.direction));
+  const bt31Lines = game => {
+    const seen=new Set();
+    return [...(game.market_board||[]),...(game.market_picks||[])].filter(r=>{
+      if(!r?.selection||!btbtMarketRowAllowed(r)||!game.game_date)return false;
+      const ml=['moneyline','ml','h2h'].includes(r.market);
+      if(!ml&&(!['spreads','spread','total','totals'].includes(r.market)||btbtQuickNum(r.point)==null))return false;
+      const key=JSON.stringify([r.market,r.selection,r.point,r.best_book,r.best_price]);
+      if(seen.has(key))return false;
+      seen.add(key);return true;
+    });
+  };
+  const describe=r=>{
+    const ev=btbtQuickNum(r.expected_value_pct);
+    return [r.pick_label||[r.selection,r.point].join(' '),formatAmericanOdds(r.best_price),r.best_book_name||r.best_book,ev==null?'EV unavailable':ev.toFixed(2)+'% EV'].filter(Boolean).join(' · ');
+  };
   const cards=items.map(({game,value:v},i)=>{
+    const lines=items[i].lines=!ncaab&&!v.rawRow&&bt30Research(game)?bt31Lines(game):[];
     const r=v.rawRow;
     const matchup=esc(game.away_team||'Away')+' @ '+esc(game.home_team||'Home');
     const available=ncaab?hasLegacySpreadLean(game):!!r;
@@ -8803,8 +8822,11 @@ function renderQuickPicksView() {
      <h2>${matchup}</h2>
      ${available?`<div class="glPlay"><strong>${esc(v.selection)} ${esc(price)}</strong><small>${esc(book)}</small></div>
      <div class="glMetrics"><div>Model<b>${esc(v.model)}</b></div><div>${ncaab?'Consensus':'Vegas fair'}<b>${esc(v.vegas)}</b></div><div>${ncaab?'Gap':'Est. EV'}<b>${esc(v.edge.replace(' EV',''))}</b></div></div>`:`<p>${game.is_live?'Pregame picks closed':esc(v.selection)}</p>`}
-     ${available&&!game.is_live?`<button type="button" data-save-quick="${i}" style="background:#214cb8;color:white;border-radius:9px;width:100%;padding:11px;min-height:44px;margin-top:8px">＋ Add to Pick Tracker</button>`:''}
-     ${ncaab||r?`<button data-quick-detail="${i}" aria-label="View model details for ${matchup}">View details <span aria-hidden="true">→</span></button>`:''}
+     ${lines.length?`<label style="display:block;color:#142744">Track a line · Model PASS
+      <select data-research="${i}" style="display:block;width:100%;max-width:100%;min-width:0;min-height:44px;font-size:16px;background:white;color:#142744">
+      ${lines.map((r,j)=>`<option value="${j}">${esc(describe(r))}</option>`).join('')}</select></label>`:''}
+     ${(available||lines.length)&&!game.is_live?`<button type="button" data-save-quick="${i}" style="background:#214cb8;color:white;border-radius:9px;width:100%;padding:11px;min-height:44px;margin-top:8px">＋ Add to Pick Tracker</button>`:''}
+     ${ncaab||r||bt30Research(game)?`<button type="button" data-quick-detail="${i}" aria-label="View model details for ${matchup}">View details <span aria-hidden="true">→</span></button>`:''}
     </article>`;
   }).join('');
   panel.innerHTML=`<div class="glIntro"><div><strong>${games.length} of ${currentGameLines.length} games</strong><small>${ncaab?'Spreads for the selected team. Gap is measured in points.':'Best positive estimated EV per game. Percentages apply to the selected outcome.'}</small></div>
@@ -8821,11 +8843,17 @@ function renderQuickPicksView() {
     if (!item) return;
     if (ncaab) window.showModelBreakdown(item.game);
     else if (item.value.rawRow) showMarketRowBreakdown(item.game, item.value.rawRow);
+    else if (bt30Research(item.game)) {
+      const sel=panel.querySelector('[data-research="'+index+'"]');
+      window.showNcaafMarketBreakdown(item.game,{...(item.lines?.[sel?.value]||(item.game.market_board||[]).find(r=>r&&btbtMarketRowAllowed(r))||{}),recommendation:'PASS'});
+    }
   };
   panel.querySelectorAll('[data-save-quick]').forEach(btn=>btn.addEventListener('click',async e=>{
     e.stopPropagation();if(btn.disabled)return;
-    const {game,value}=items[Number(btn.dataset.saveQuick)];
-    const row=value.rawRow, market=ncaab?'spread':row?.market;
+    const {game,value,lines}=items[Number(btn.dataset.saveQuick)];
+    const select=panel.querySelector('[data-research="'+btn.dataset.saveQuick+'"]');
+    const chosen=select?lines[select.value]:null;
+    const row=chosen||value.rawRow, market=ncaab?'spread':row?.market;
     const team=ncaab?game.recommended_team:row?.selection;
     const isSpread=['spread','spreads'].includes(market);
     const line=ncaab?game.recommended_spread:row?.point;
@@ -8834,7 +8862,7 @@ function renderQuickPicksView() {
     btn.disabled=true;let saved=false;
     try{
       const mlb=['baseball_mlb','mlb'].includes(league);
-      const m=await bt203Money(value.selection+' · '+game.event_title,isSpread?Number(line):null,mlb&&!game.game_pk&&!game.model_context?.probable_game_pk,row?.best_price);
+      const m=await bt203Money((chosen?describe(chosen):value.selection)+' · '+game.event_title,isSpread?Number(line):null,mlb&&!game.game_pk&&!game.model_context?.probable_game_pk,row?.best_price);
       if(!m)return;
       const session=(await window.supabase.auth.getSession())?.data?.session;
       if(!session?.access_token)return alert('Sign in before saving.');
@@ -8846,7 +8874,9 @@ function renderQuickPicksView() {
       const res=await fetch(window.API_BASE+'/api/slips/manual',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
         body:JSON.stringify({...m,slip_type:'regular',auto_game:true,platform:'regular',title,picks:[pick]})});
       if(!res.ok)throw Error('Unable to save. Check your tracker before retrying.');
-      saved=true;btn.textContent='Saved to tracker';localStorage.setItem('bt203Refresh',String(Date.now()));
+      saved=true;btn.textContent='Saved to tracker';
+      if(select)select.disabled=true;
+      localStorage.setItem('bt203Refresh',String(Date.now()));
     }catch(err){if(!saved)alert(err.message)}finally{btn.disabled=saved}
   }));
   panel.querySelectorAll("[data-quick-detail]").forEach(btn => {
