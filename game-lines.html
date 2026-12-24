@@ -2633,6 +2633,57 @@ tbody
 #r25board .rnWarning:empty{display:none}
 </style>
 
+
+<style id="bt34styles">
+#gameLinesQuickPicks .glGrid:has(.b34card){grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));max-width:100%;gap:18px;align-items:start}
+#gameLinesQuickPicks .b34card{background:white;border:1px solid #d7e1ee;border-radius:18px;overflow:hidden;box-shadow:0 5px 16px #152d5109;min-width:0;width:100%;max-width:520px;box-sizing:border-box;text-align:left;color:#102544;font:500 14px/1.4 system-ui;overflow-wrap:anywhere}
+#gameLinesQuickPicks .b34card header{background:linear-gradient(115deg,#102441,#203f75);display:block;position:static;padding:17px 18px;color:white}
+#gameLinesQuickPicks .b34card header div,.b34row,.b34line{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#gameLinesQuickPicks .b34card header span{color:#e1eaff!important;font-size:13px}
+#gameLinesQuickPicks .b34card header b{font-size:12px;background:#ffffff1c;color:#c5f8ea!important;border-radius:16px;padding:4px 10px}
+#gameLinesQuickPicks .b34card h2{margin:8px 0 0;color:white!important;font:700 18px/1.35 system-ui;text-align:left}
+#gameLinesQuickPicks .b34market{margin:0;padding:6px clamp(12px,3vw,18px) 17px;background:white;border:0;border-bottom:1px solid #d8e2ef}
+.b34row{min-height:44px}
+.b34row strong{font:750 12px system-ui;letter-spacing:1px;text-transform:uppercase;color:#345489}
+#gameLinesQuickPicks .b34change{margin:0;position:relative;cursor:pointer;line-height:44px;color:#204eac;font-size:14px;font-weight:650}
+.b34change[hidden]{display:none!important}
+.b34change:focus-within{outline:2px solid #2552bb;border-radius:6px}
+#gameLinesQuickPicks .b34change select{position:absolute!important;inset:0;opacity:0!important;cursor:pointer;width:100%!important;height:100%!important;min-height:44px;margin:0!important;font-size:16px!important;color:#112743!important;background:white!important}
+.b34change:has(select:disabled){display:none}
+.b34line strong{font:750 17px/1.3 system-ui;color:#102544}
+.b34line b{font:700 16px system-ui;color:#15386c;white-space:nowrap}
+.b34book,.b34note{font-size:13px;color:#485d78}
+.b34book{margin:2px 0 10px}
+.b34note{margin:9px 0 12px}
+.b34stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:10px 0;background:#f1f5fb;border-radius:11px;color:#415772;text-align:center;font:550 12px/1.45 system-ui;font-variant-numeric:tabular-nums}
+.b34stats div+div{border-left:1px solid #d4dfef}
+.b34stats b{display:block;font-size:16px;color:#112745}
+.b34neg{color:#a62939!important}.b34pos{color:#076645!important}
+.b34actions{display:grid;grid-template-columns:1fr 1.5fr;gap:9px}
+#glApp #gameLinesQuickPicks .b34actions button{box-sizing:border-box;display:block!important;min-height:44px;width:100%;margin:0!important;padding:7px!important;font:650 14px system-ui!important;text-align:center!important;color:#214994!important;background:#eff4ff!important;border:1px solid #ceddf9!important;border-radius:10px!important;box-shadow:none!important;cursor:pointer;white-space:normal}
+#glApp #gameLinesQuickPicks .b34actions button[data-save-quick]{background:#214cb4!important;color:white!important;border-color:#214cb4!important}
+#glApp #gameLinesQuickPicks .b34actions button:hover{filter:brightness(.94)}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-wrap{position:relative;overflow-x:auto;max-width:100%;container-type:inline-size}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table{width:100%!important;min-width:0!important;border-collapse:collapse;table-layout:auto;font:500 14px/1.45 system-ui;font-variant-numeric:tabular-nums}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table :is(td,th){padding:10px 8px!important;text-align:right!important;background:white!important;color:#172e4d!important;border-bottom:1px solid #dae4f0!important;opacity:1!important;white-space:normal}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table th{background:#eaf0fa!important;font-weight:700}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table :is(th,td):first-child{text-align:left!important}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table .ncaaf-best-book-row td{background:#e2f7ee!important}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table :is(.ncaaf-book-name,.ncaaf-book-status,.ncaaf-best-tag){color:#132d4e!important;background:transparent!important;opacity:1!important;font-weight:650!important;text-shadow:none!important;-webkit-text-fill-color:currentColor!important}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table .ncaaf-book-name{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table :is(.ncaaf-positive-text,.ncaaf-best-tag){color:#075c41!important}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table :is(.ncaaf-negative-text,.outlier){color:#982538!important}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-market-only-note{display:block!important;background:#edf3fd!important;color:#263f60!important;opacity:1!important;font:500 14px/1.55 system-ui!important;padding:15px!important;border-radius:12px;white-space:normal!important;overflow-wrap:anywhere}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-market-only-note span{display:block!important;color:#102849!important;font-weight:750!important;margin-bottom:5px}
+@container (max-width:620px){
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table,#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table :is(tbody,tr){display:block;width:100%}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:2px solid #bdcde2}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table tbody tr td{display:block!important;min-width:0;padding:7px!important;text-align:left!important;overflow-wrap:anywhere}
+#modelBreakdownModal #modelBreakdownContent .ncaaf-book-table td::before{display:block;font:600 12px/1.5 system-ui;color:#465d79}
+.ncaaf-book-table td:nth-child(1)::before{content:"Book"}.ncaaf-book-table td:nth-child(2)::before{content:"Price"}.ncaaf-book-table td:nth-child(3)::before{content:"Break-even"}.ncaaf-book-table td:nth-child(4)::before{content:"No-vig"}.ncaaf-book-table td:nth-child(5)::before{content:"Probability edge"}.ncaaf-book-table td:nth-child(6)::before{content:"Status"}
+}
+</style>
 </head>
 
 
@@ -2977,7 +3028,7 @@ tbody
 <!-- Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-<script src="game-lines.js?v=R31"></script>
+<script src="game-lines.js?v=R34"></script>
 
 
 </body>
