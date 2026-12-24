@@ -2063,6 +2063,26 @@ document.getElementById("closeAnalyticsBtn")?.addEventListener("click", () => {
 // =====================================================
 // 📋 Load Slips (FILTER-AWARE)
 // =====================================================
+function retryTracker35(target, message, action){
+  const box=document.createElement('div');
+  box.className='bankroll-calendar-loading';
+  box.style.cssText='grid-column:1/-1;color:inherit;padding:12px;text-align:center';
+  const btn=document.createElement('button');
+  btn.type='button';btn.textContent='Try again';
+  btn.style.cssText='margin:8px;color:#14346a;background:white;border:1px solid #a7bce0;padding:10px 14px;border-radius:9px;min-height:44px';
+  btn.onclick=()=>{btn.disabled=true;action()};
+  box.append(document.createTextNode(message+' '),btn);
+  target.replaceChildren(box);
+}
+async function trackerRead35(url,options){
+  for(let n=0;n<2;n++){
+    try{
+      const res=await fetch(url,options);
+      if(n||![500,502,503,504].includes(res.status))return res;
+    }catch(e){if(n||e.name!=='TypeError')throw e}
+    await new Promise(done=>setTimeout(done,600+Math.random()*400));
+  }
+}
 async function loadSlips() {
   try {
     const token = await getAuthToken({ silent: true });
@@ -2082,7 +2102,7 @@ async function loadSlips() {
       params.append("platform", window.activeFilters.platform);
     }
 
-    const res = await fetch(
+    const res = await trackerRead35(
       `${window.API_BASE}/api/slips?${params.toString()}`,
       {
         headers: {
@@ -2098,7 +2118,7 @@ async function loadSlips() {
     renderPickTracker(slips); // ⬅️ your existing renderer
 
   } catch (err) {
-    console.error("❌ loadSlips failed", err);
+    retryTracker35(document.getElementById('trackerStatus'),'Slips could not refresh.',loadSlips);
   }
 }
 
@@ -4212,7 +4232,7 @@ function applySlipSearchFilter() {
 async function loadPickTracker() {
   try {
     const token = await getAuthToken();
-    const res = await fetch(
+    const res = await trackerRead35(
       `${window.API_BASE}/api/slips`,
       { headers: { Authorization: `Bearer ${token}` } }
     );
@@ -4223,8 +4243,7 @@ async function loadPickTracker() {
     renderPickTracker(slips); // ✅ shared renderer
 
   } catch {
-    document.getElementById("trackerStatus").textContent =
-      "Error loading Pick Tracker";
+    retryTracker35(document.getElementById('trackerStatus'),'Slips could not load.',loadPickTracker);
   }
 }
 
@@ -4803,7 +4822,8 @@ async function trackerConfirmResult(slipId,select,button){
       headers.set("Content-Type", "application/json");
     }
 
-    const response = await fetch(url, { ...options, headers });
+    const useRetry=(options.method||'GET').toUpperCase()==='GET' && /\/api\/bankroll\/(calendar|overall)\?/.test(url);
+    const response=await (useRetry?trackerRead35:fetch)(url,{...options,headers});
     let data;
 
     try {
@@ -5055,7 +5075,7 @@ async function trackerConfirmResult(slipId,select,button){
     try {
       const encodedTimeZone = encodeURIComponent(browserTimeZone);
 
-      const [monthData, overallData] = await Promise.all([
+      const [monthPromise, overallPromise] = [
         authFetch(
           `${window.API_BASE}/api/bankroll/calendar` +
           `?year=${year}&month=${month}` +
@@ -5065,11 +5085,16 @@ async function trackerConfirmResult(slipId,select,button){
           `${window.API_BASE}/api/bankroll/overall` +
           `?timezone=${encodedTimeZone}`
         ).catch(()=>null)
-      ]);
-
+      ];
+      const monthData=await monthPromise;
       if(seq!==monthRequest)return;
       calendarData = monthData;
-      updateSummary(calendarData, overallData);
+      updateSummary(calendarData, null);
+      overallPromise.then(overall=>{
+        if(seq!==monthRequest)return;
+        if(overall)updateSummary(monthData,overall);
+        else retryTracker35(document.getElementById('bankrollOverallRoiSub'),'Overall ROI unavailable.',loadMonth);
+      });
       renderCalendar(calendarData);
       try{drawProfit(calendarData)}catch(e){console.warn(e)}
       if (calendarData.days?.[selectedDate]) {
@@ -5081,8 +5106,7 @@ async function trackerConfirmResult(slipId,select,button){
     } catch (error) {
       if(seq!==monthRequest)return;
       console.error("Bankroll calendar load failed:", error);
-      calendarGrid.innerHTML =
-        `<div class="bankroll-calendar-loading">Could not load calendar: ${error.message}</div>`;
+      retryTracker35(calendarGrid,'Calendar temporarily unavailable.',loadMonth);
     }
   }
 

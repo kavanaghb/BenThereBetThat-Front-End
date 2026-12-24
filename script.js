@@ -15634,6 +15634,14 @@ function drawForm(log,line,side,season=''){
 // BTBT Ben NBA v1. Display only. Batch visible tiles, share requests per board.
 const benBoards=new WeakMap();
 async function benFetch(items){
+ try{return await benRead35(items)}
+ catch(e){
+  if(!e.retry35)throw e;
+  await new Promise(done=>setTimeout(done,650+Math.random()*450));
+  return benRead35(items);
+ }
+}
+async function benRead35(items){
  const client=root.supabaseClient||root.supabase;
  const session=(await client.auth.getSession())?.data?.session;
  if(!session?.access_token)throw Error('Session expired');
@@ -15642,7 +15650,7 @@ async function benFetch(items){
   headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},
   body:JSON.stringify(items)
  });
- if(!response.ok)throw Error('NBA estimates unavailable');
+ if(!response.ok)throw Object.assign(Error('NBA estimates unavailable'),{retry35:[502,503,504].includes(response.status)});
  const results=await response.json();
  if(!Array.isArray(results)||results.length!==items.length)throw Error('Unexpected NBA response');
  return results;
@@ -15703,6 +15711,14 @@ async function benTile(node,p,detail=false){
  const result=await benEstimate(b,q);
  if(!node.isConnected||b!==board)return;
  if(p.start<=Date.now()/1000)return show('Pregame only');
+ if(result?.status==='Estimate unavailable'){
+   show('Estimate unavailable');
+   const retry=el('button','Try again');
+   retry.type='button';
+   retry.style.cssText='min-height:44px;padding:8px;color:#17356c;background:white;border:1px solid #abbfdf;border-radius:8px';
+   retry.onclick=e=>{e.preventDefault();e.stopPropagation();if(board===b)benTile(node,p,detail)};
+   node.append(retry);return;
+ }
  const m=result?.r27;
  if(m?.status!=='ok'||![m.over,m.under,m.projection].every(Number.isFinite)){
   return show(result?.status&&result.status!=='ok'?result.status:'Model unavailable');
