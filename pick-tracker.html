@@ -290,8 +290,24 @@ window.addEventListener("error", (e) => {
     </div>
 
 
-    <label class="tracker-auto-label"><input id="manualAutoGrade" type="checkbox" checked /> Auto-grade supported props from game results</label>
-    <!-- Picks -->
+    <label class="tracker-auto-label"><input id="manualAutoGrade" type="checkbox" checked /> Auto-grade supported picks using final results</label>
+    <style>
+#manualSlipModal .import-modal-content{max-height:92dvh;overflow:auto}
+#manualSlipModal [hidden]{display:none!important}
+#manualSlipModal .m36{background:#edf3fc;color:#132b50;padding:14px;border-radius:14px;margin:12px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px}
+#manualSlipModal .m36 label,#manualSlipModal .m36 output,#manualSlipModal .m36 small{color:#132b50!important;font:600 14px/1.4 system-ui}
+#manualSlipModal .m36 :is(input,select),#manualSlipModal .manual-pick-row-builder :is(input,select){min-width:0;width:100%;box-sizing:border-box;background:white!important;color:#132b50!important;border:1px solid #aec2dc;padding:8px;font-size:16px;min-height:44px;border-radius:9px}
+#manualSlipModal .m36 :is(output,small){grid-column:1/-1}
+#manualSlipModal .m36 input::placeholder,#manualSlipModal .manual-pick-row-builder input::placeholder{color:#516780!important}
+    </style>
+    <div class="m36">
+     <label>Wager ($)<input id="stake36" inputmode="decimal" placeholder="Optional"></label>
+     <label>Slip price<select id="kind36"><option value="us">American odds</option><option value="x">Multiplier (×)</option></select></label>
+     <label><span id="priceLabel36">Multiplier</span><input id="price36" inputmode="text"></label>
+     <label id="termsWrap36">Prop entry<select id="terms36"><option value="review">Review payout</option><option value="power">Power</option><option value="flex">Flex</option></select></label>
+     <output id="quote36" aria-live="polite"></output>
+     <small>Use the total price for the whole slip. For Flex, enter the full-hit multiplier and confirm partial returns manually. For auto-grading use full team names and the game date.</small>
+    </div>
     <div id="manualPicksContainer"></div>
 
     <button id="addManualPickBtn" class="tracker-btn secondary">
@@ -3250,11 +3266,9 @@ function buildRegularBetRow() {
       ).join("")}
     </select>
 
-    <input
-      class="rb-event"
-      placeholder="Team A vs Team B"
-    />
-
+    <input class="rb-away" aria-label="Away team" placeholder="Away team (full name)">
+    <input class="rb-home" aria-label="Home team" placeholder="Home team (full name)">
+    <input class="rb-pk" type="number" hidden min="1" step="1" placeholder="MLB gamePk for doubleheaders">
     <input
       type="date"
       class="rb-date"
@@ -3266,7 +3280,8 @@ function buildRegularBetRow() {
       <option value="moneyline">Moneyline</option>
     </select>
 
-    <select class="rb-outcome">
+    <select class="rb-side" aria-label="Selected team"><option value="">Choose winning team</option><option value="away">Away</option><option value="home">Home</option></select>
+    <select class="rb-outcome" aria-label="Total direction">
       <option value="over">Over</option>
       <option value="under">Under</option>
     </select>
@@ -3281,15 +3296,20 @@ function buildRegularBetRow() {
     <button class="tracker-btn secondary remove-manual-pick">✖</button>
   `;
 
-  // Hide Over/Under for moneyline
-  const betType = row.querySelector(".rb-bet-type");
-  const outcome = row.querySelector(".rb-outcome");
-
-  betType.addEventListener("change", () => {
-    outcome.style.display =
-      betType.value === "moneyline" ? "none" : "inline-block";
-  });
-
+  const get=k=>row.querySelector('.rb-'+k);
+  const update=()=>{
+    const market=get('bet-type').value;
+    get('side').hidden=market==='total';
+    get('outcome').hidden=market!=='total';
+    get('line').hidden=market==='moneyline';
+    get('line').placeholder=market==='spread'?'Spread e.g. -3.5':'Total e.g. 44.5';
+    get('side').options[0].textContent=market==='spread'?'Team covering spread':'Choose winning team';
+    for(const [i,k] of ['away','home'].entries())get('side').options[i+1].textContent=get(k).value.trim()||k+' team';
+    get('pk').hidden=get('sport').value!=='mlb';
+  };
+  get('bet-type').onchange=()=>{get('line').value='';update()};
+  for(const k of ['away','home','sport'])get(k).oninput=update;
+  update();
   row
     .querySelector(".remove-manual-pick")
     .addEventListener("click", () => row.remove());
@@ -3303,6 +3323,40 @@ function buildRegularBetRow() {
 // ✍️ Manual Slip Builder — Modal Wiring
 // =====================================================
 const manualSlipModal = document.getElementById("manualSlipModal");
+const m36=k=>document.getElementById(k+'36');
+function quote36(stake,price,kind){
+ const raw=price.trim().replace('−','-').replace(/[x×]$/i,kind==='x'?'':'x');
+ const usd=stake.trim();
+ if(usd&&(!/^\d+(?:\.\d{1,2})?$/.test(usd)||+usd<=0||+usd>9999999))throw Error('Enter a positive wager in dollars.');
+ const a=Number(raw);
+ if(price.trim()&&(!Number.isFinite(a)||(kind==='us'?!/^[+-]?\d+$/.test(raw)||Math.abs(a)<100:!/^\d+(?:\.\d{1,4})?$/.test(raw)||a<1)))throw Error(kind==='us'?'Enter American odds such as -148 or +120.':'Enter a total multiplier such as 1.72.');
+ const cents=Math.round(Number(usd)*100);
+ const mult=kind==='x'?a:a>0?1+a/100:1+100/Math.abs(a);
+ const total=usd&&raw?Math.round(cents*mult+1e-7)/100:null;
+ if(total!==null&&total>9999999)throw Error('Return exceeds the tracker limit.');
+ return {stake:usd?cents/100:null,return_amount:total,return_kind:'expected',priceText:raw?(kind==='x'?a+'×':(a>0?'+':'')+a):''};
+}
+function preview36(){
+ const kind=m36('kind').value;
+ m36('priceLabel').textContent=kind==='x'?'Multiplier':'American odds';
+ m36('price').placeholder=kind==='x'?'1.72':'-148 or +120';
+ try{
+ const q=quote36(m36('stake').value,m36('price').value,kind);
+ m36('quote').textContent=q.return_amount===null?'Optional · Enter wager and price to calculate.':'If won $'+q.return_amount.toFixed(2)+' returned · $'+(q.return_amount-q.stake).toFixed(2)+' profit';
+ return q;
+ }catch(e){m36('quote').textContent=e.message;return null}
+}
+function reset36(){
+ const regular=document.getElementById('manualSlipType').value==='regular';
+ m36('kind').value=regular?'us':'x';
+ m36('termsWrap').hidden=regular;
+ m36('terms').value='review';
+ m36('price').value=m36('stake').value='';
+ preview36();
+}
+m36('stake').oninput=m36('price').oninput=preview36;
+m36('kind').onchange=()=>{m36('price').value='';preview36()};
+
 const manualPicksContainer =
   document.getElementById("manualPicksContainer");
 
@@ -3317,7 +3371,7 @@ document
       document.getElementById("manualSlipPlatform");
 
     // Default state
-    slipTypeSelect.value = "prop";
+    slipTypeSelect.value = "prop";reset36();
     platformSelect.disabled = false;
     platformSelect.value = "prizepicks";
 
@@ -3349,6 +3403,7 @@ document
       platformSelect.value = "prizepicks";
     }
 
+    reset36();
     // 🔁 Swap pick row type
     manualPicksContainer.innerHTML = "";
     manualPicksContainer.appendChild(
@@ -3424,17 +3479,14 @@ document
     // ============================
     const picks = rows.map(row => {
       if (slipType === "regular") {
-        return {
-          sport: row.querySelector(".rb-sport")?.value?.trim(),
-          event: row.querySelector(".rb-event")?.value?.trim(),
-          game_date: row.querySelector(".rb-date")?.value,
-          player: null,
-          market: row.querySelector(".rb-bet-type")?.value,
-          outcome: row.querySelector(".rb-outcome")?.value || null,
-          line: Number(row.querySelector(".rb-line")?.value)
-        };
+        const val=k=>row.querySelector('.rb-'+k).value.trim();
+        const a=val('away'),h=val('home'),market=val('bet-type'),side=val('side');
+        const team=market==='total'?val('outcome'):side?val(side):'';
+        return {sport:val('sport'),event:a&&h&&a.toLowerCase()!==h.toLowerCase()?a+' vs '+h:'',
+          away_team:a,home_team:h,game_date:val('date'),player:team,market,outcome:team,
+          game_pk:val('sport')==='mlb'?val('pk')||null:null,
+          line:market==='moneyline'?null:val('line')===''?NaN:Number(val('line'))};
       }
-
       // 🔁 Prop slips (existing behavior)
       return {
         sport: row.querySelector(".mp-sport")?.value?.trim(),
@@ -3457,7 +3509,7 @@ document
       !p.game_date ||
       !p.market ||
       (slipType === "prop" && !p.player) ||
-      (p.market !== "moneyline" && !p.outcome) ||
+      !p.outcome ||
       Number.isNaN(p.line)
     );
 
@@ -3466,6 +3518,13 @@ document
       return;
     }
 
+    const quote=preview36();
+    if(!quote)return alert(m36('quote').textContent);
+    if(new Set(picks.map(p=>p.sport)).size>1)return alert('Use one sport per manual slip.');
+    if(slipType==='regular'&&picks.length>1&&document.getElementById('manualAutoGrade').checked)return alert('Auto-grade straight bets individually. Save each separately or disable auto-grading for a manual parlay.');
+    const save36=document.getElementById('saveManualSlipBtn');
+    if(save36.disabled)return;
+    save36.disabled=true;
     try {
       const token = await getAuthToken();
 
@@ -3480,7 +3539,10 @@ document
           body: JSON.stringify({
             slip_type: slipType,
           platform: slipType === "regular" ? "regular" : platform,
-          title,
+          title: [title || (slipType==='regular'?picks.map(p=>p.player+' '+(p.line===null?'ML':p.line)+' · '+p.event).join(' / '):''),quote.priceText].filter(Boolean).join(' · ')||null,
+          stake:quote.stake,return_amount:quote.return_amount,return_kind:'expected',
+          entry_mode:slipType==='prop' && picks.length>1?m36('terms').value:null,
+          auto_game:slipType==='regular' && document.getElementById("manualAutoGrade").checked,
           auto_grade: slipType === "prop" && document.getElementById("manualAutoGrade").checked,
           picks
         })
@@ -3500,7 +3562,7 @@ document
         .getElementById("manualSlipModal")
         ?.classList.add("hidden");
 
-      document.getElementById("manualSlipTitle").value = "";
+      document.getElementById("manualSlipTitle").value = "";window.dispatchEvent(new Event("ptRefresh"));
       document.getElementById("manualPicksContainer").innerHTML = "";
 
       window.winBreakdown = null;
@@ -3516,7 +3578,7 @@ document
     } catch (err) {
       console.error("Manual slip save failed", err);
       alert("Failed to save manual slip");
-    }
+    } finally {save36.disabled=false;}
   });
 
 
@@ -3845,8 +3907,9 @@ if(terms||slip.manual_required||slip.slip_type==='regular'||picks.length>1){
   const n=picks.length, done=wins+losses===n&&n===Number(slip.pick_count);
   const cash=v=>Number(v).toLocaleString('en-US',{style:'currency',currency:'USD'});
   const showReturn=v=>cash(v)+' returned'+(slip.stake==null?'':' · '+cash(Number(v)-Number(slip.stake))+' net');
-  if(slip.slip_type==='regular')line('Straight bet · '+slip.title,true);
+  if(slip.slip_type==='regular')line((n===1?'Straight bet':'Regular slip')+' · '+slip.title,true);
   else line(({power:'Power',flex:'Flex',review:'Review'})[terms?.mode]||'Player props',true);
+  if(slip.slip_type!=='regular'&&slip.title)line(slip.title);
   if(slip.slip_type!=='regular')line(wins+' of '+n+' hit'+(done?'':' · '+(n-wins-losses)+' pending or tied'));
   if(terms?.mode==='flex'&&!terms.actual){
     [slip.btbt_win_return,terms.one,terms.two].slice(0,n).forEach((value,i)=>{
@@ -3976,8 +4039,8 @@ editBtn.addEventListener("click", unlockMoneyUI);
       return `
         <div class="manual-pick-row" data-pick-id="${p.pick_id}">
           <div class="manual-pick-label">
-            ${trackerEscape(label)}
-            ${p.outcome && p.line !== null ? `(${trackerEscape(p.outcome)} ${trackerEscape(p.line)})` : ""}
+            ${trackerEscape(label)}${p.player===p.outcome&&p.line!=null?' '+trackerEscape(p.line):''}
+            ${p.outcome && p.line !== null && p.player!==p.outcome ? `(${trackerEscape(p.outcome)} ${trackerEscape(p.line)})` : ""}
             <div><span class="tracker-leg-badge ${["win","loss","push"].includes(p.result)?p.result:"pending"}">${trackerEscape((p.result||"pending").toUpperCase())}</span>
             <span class="tracker-leg-badge">${p.source==="btbt_history"?"Historical result":p.manual_override?"Manual":p.result&&p.result!=="pending"?"Recorded result":"Awaiting result"}</span></div>
           </div>
