@@ -272,6 +272,7 @@ window.addEventListener("error", (e) => {
       <select id="manualSlipType">
        <option value="prop">PrizePicks / Underdog (Props)</option>
        <option value="regular">Regular Bet Slip</option>
+       <option value="paid39">Quick Result — already settled</option>
      </select>
 
       <label>Platform</label>
@@ -301,12 +302,14 @@ window.addEventListener("error", (e) => {
 #manualSlipModal .m36 input::placeholder,#manualSlipModal .manual-pick-row-builder input::placeholder{color:#516780!important}
     </style>
     <div class="m36">
+     <small id="paidHelp39" hidden>Calendar only · Enter the total actually returned, including your wager. Enter 0 for a full loss. If you already tracked this slip, update it instead to avoid double counting.</small>
      <label>Wager ($)<input id="stake36" inputmode="decimal" placeholder="Optional"></label>
-     <label>Slip price<select id="kind36"><option value="us">American odds</option><option value="x">Multiplier (×)</option></select></label>
+     <label id="dateWrap39" hidden>Result date<input type="date" id="date39"></label>
+     <label id="kindWrap39">Payout format<select id="kind36"><option value="cash">Total payout ($)</option><option value="us">American odds</option><option value="x">Multiplier (×)</option></select></label>
      <label><span id="priceLabel36">Multiplier</span><input id="price36" inputmode="text"></label>
      <label id="termsWrap36">Prop entry<select id="terms36"><option value="review">Review payout</option><option value="power">Power</option><option value="flex">Flex</option></select></label>
      <output id="quote36" aria-live="polite"></output>
-     <small>Use the total price for the whole slip. For Flex, enter the full-hit multiplier and confirm partial returns manually. For auto-grading use full team names and the game date.</small>
+     <small id="help39">Enter the potential total return including your wager. For an already settled bet, choose Quick Result instead. Use the total price for the whole slip. For Flex, enter the full-hit multiplier and confirm partial returns manually. Enter the full team names in either order and use the game date for auto-grading.</small>
     </div>
     <div id="manualPicksContainer"></div>
 
@@ -3266,8 +3269,8 @@ function buildRegularBetRow() {
       ).join("")}
     </select>
 
-    <input class="rb-away" aria-label="Away team" placeholder="Away team (full name)">
-    <input class="rb-home" aria-label="Home team" placeholder="Home team (full name)">
+    <input class="rb-team1" aria-label="Team 1" placeholder="Team 1 (full name)">
+    <input class="rb-team2" aria-label="Team 2" placeholder="Team 2 (full name)">
     <input class="rb-pk" type="number" hidden min="1" step="1" placeholder="MLB gamePk for doubleheaders">
     <input
       type="date"
@@ -3280,7 +3283,7 @@ function buildRegularBetRow() {
       <option value="moneyline">Moneyline</option>
     </select>
 
-    <select class="rb-side" aria-label="Selected team"><option value="">Choose winning team</option><option value="away">Away</option><option value="home">Home</option></select>
+    <select class="rb-side" aria-label="Selected team"><option value="">Choose winning team</option><option value="team1">Team 1</option><option value="team2">Team 2</option></select>
     <select class="rb-outcome" aria-label="Total direction">
       <option value="over">Over</option>
       <option value="under">Under</option>
@@ -3303,12 +3306,19 @@ function buildRegularBetRow() {
     get('outcome').hidden=market!=='total';
     get('line').hidden=market==='moneyline';
     get('line').placeholder=market==='spread'?'Spread e.g. -3.5':'Total e.g. 44.5';
-    get('side').options[0].textContent=market==='spread'?'Team covering spread':'Choose winning team';
-    for(const [i,k] of ['away','home'].entries())get('side').options[i+1].textContent=get(k).value.trim()||k+' team';
+    get('side').options[0].textContent=market==='spread'?'Choose team against spread':'Choose winning team';
+    get('side').setAttribute('aria-label',get('side').options[0].textContent);
+    for(const [i,k] of ['team1','team2'].entries()){
+      const name=get(k).value.trim();
+      const opt=get('side').options[i+1];
+      opt.textContent=name||'Team '+(i+1);
+      opt.disabled=!name;
+      if(!name && get('side').value===k)get('side').value='';
+    }
     get('pk').hidden=get('sport').value!=='mlb';
   };
   get('bet-type').onchange=()=>{get('line').value='';update()};
-  for(const k of ['away','home','sport'])get(k).oninput=update;
+  for(const k of ['team1','team2','sport'])get(k).oninput=update;
   update();
   row
     .querySelector(".remove-manual-pick")
@@ -3328,6 +3338,13 @@ function quote36(stake,price,kind){
  const raw=price.trim().replace('−','-').replace(/[x×]$/i,kind==='x'?'':'x');
  const usd=stake.trim();
  if(usd&&(!/^\d+(?:\.\d{1,2})?$/.test(usd)||+usd<=0||+usd>9999999))throw Error('Enter a positive wager in dollars.');
+ if(kind==='cash'||kind==='paid39'){
+   const v=price.trim();
+   if(kind==='paid39'&&(!v||!usd))throw Error('Enter the wager and actual payout.');
+   if(v&&(!/^\d+(?:\.\d{1,2})?$/.test(v)||+v>9999999))throw Error('Enter a nonnegative dollar amount with up to two decimals.');
+   if(v&&!usd)throw Error('Enter the wager too.');
+   return {stake:usd?+usd:null,return_amount:v?+v:null,return_kind:kind==='cash'?'expected':'actual',priceText:''};
+ }
  const a=Number(raw);
  if(price.trim()&&(!Number.isFinite(a)||(kind==='us'?!/^[+-]?\d+$/.test(raw)||Math.abs(a)<100:!/^\d+(?:\.\d{1,4})?$/.test(raw)||a<1)))throw Error(kind==='us'?'Enter American odds such as -148 or +120.':'Enter a total multiplier such as 1.72.');
  const cents=Math.round(Number(usd)*100);
@@ -3337,19 +3354,36 @@ function quote36(stake,price,kind){
  return {stake:usd?cents/100:null,return_amount:total,return_kind:'expected',priceText:raw?(kind==='x'?a+'×':(a>0?'+':'')+a):''};
 }
 function preview36(){
- const kind=m36('kind').value;
- m36('priceLabel').textContent=kind==='x'?'Multiplier':'American odds';
- m36('price').placeholder=kind==='x'?'1.72':'-148 or +120';
+ const paid=document.getElementById('manualSlipType').value==='paid39';
+ const kind=paid?'paid39':m36('kind').value;
+ m36('price').inputMode=kind==='us'?'text':'decimal';
+ m36('priceLabel').textContent=paid?'Actual payout ($)':kind==='cash'?'Payout if won ($)':kind==='x'?'Multiplier':'American odds';
+ m36('price').placeholder=paid?'0.00':kind==='cash'?'Optional':kind==='x'?'1.72':'-148 or +120';
  try{
  const q=quote36(m36('stake').value,m36('price').value,kind);
- m36('quote').textContent=q.return_amount===null?'Optional · Enter wager and price to calculate.':'If won $'+q.return_amount.toFixed(2)+' returned · $'+(q.return_amount-q.stake).toFixed(2)+' profit';
+ const net=Math.round(q.return_amount*100)-Math.round(q.stake*100);
+ m36('quote').textContent=q.return_amount===null?'Optional · Enter wager and payout to calculate.':(paid?'Actual':'Potential')+' return $'+q.return_amount.toFixed(2)+' · '+(net===0?'Break-even':(net>0?'Profit $':'Loss $')+(Math.abs(net)/100).toFixed(2));
  return q;
  }catch(e){m36('quote').textContent=e.message;return null}
 }
 function reset36(){
  const regular=document.getElementById('manualSlipType').value==='regular';
- m36('kind').value=regular?'us':'x';
- m36('termsWrap').hidden=regular;
+ const paid=document.getElementById('manualSlipType').value==='paid39';
+ const id=k=>document.getElementById(k);
+ m36('kind').value='cash';
+ m36('stake').placeholder=paid?'Wager':'Optional';
+ m36('termsWrap').hidden=regular||paid;
+ id('kindWrap39').hidden=paid;id('dateWrap39').hidden=!paid;
+ id('help39').hidden=paid;id('paidHelp39').hidden=!paid;
+ id('manualAutoGrade').parentElement.hidden=paid;
+ id('addManualPickBtn').hidden=paid;
+ id('manualPicksContainer').hidden=paid;
+ id('saveManualSlipBtn').textContent=paid?'Save to Calendar':'Save Slip';
+ const platform=id('manualSlipPlatform');
+ platform.hidden=paid;
+ if(platform.previousElementSibling?.tagName==='LABEL')platform.previousElementSibling.hidden=paid;
+ const now=new Date();
+ id('date39').value=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
  m36('terms').value='review';
  m36('price').value=m36('stake').value='';
  preview36();
@@ -3404,6 +3438,7 @@ document
     }
 
     reset36();
+    if(slipType==='paid39'){manualPicksContainer.replaceChildren();return;}
     // 🔁 Swap pick row type
     manualPicksContainer.innerHTML = "";
     manualPicksContainer.appendChild(
@@ -3462,6 +3497,30 @@ document
 
     const title =
       document.getElementById("manualSlipTitle")?.value || null;
+    if(slipType==='paid39'){
+      const quote=preview36(),day=document.getElementById('date39').value;
+      if(!quote)return alert(m36('quote').textContent);
+      if(!day)return alert('Choose a result date.');
+      const btn=document.getElementById('saveManualSlipBtn');
+      if(btn.disabled)return;
+      btn.disabled=true;
+      try{
+        const token=await getAuthToken();
+        if(!token)return alert('Sign in to save your result.');
+        const response=await fetch(window.API_BASE+'/api/bankroll/entries',{
+          method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+          body:JSON.stringify({entry_date:day,entry_type:'betting_result',amount_wagered:quote.stake,
+            amount_returned:quote.return_amount,notes:title})
+        });
+        if(!response.ok||!(await response.json()).success)throw Error('Unconfirmed save');
+      }catch(e){return alert('Save unconfirmed. Check the calendar before trying again.');}
+      finally{btn.disabled=false;}
+      manualSlipModal.classList.add('hidden');
+      document.getElementById('manualSlipTitle').value='';
+      window.dispatchEvent(new CustomEvent('ptRefresh',{detail:{day}}));
+      alert('Result saved to the profit calendar.');
+      return;
+    }
 
     const rows = [
       ...document.querySelectorAll(
@@ -3480,10 +3539,10 @@ document
     const picks = rows.map(row => {
       if (slipType === "regular") {
         const val=k=>row.querySelector('.rb-'+k).value.trim();
-        const a=val('away'),h=val('home'),market=val('bet-type'),side=val('side');
+        const a=val('team1'),h=val('team2'),market=val('bet-type'),side=val('side');
         const team=market==='total'?val('outcome'):side?val(side):'';
         return {sport:val('sport'),event:a&&h&&a.toLowerCase()!==h.toLowerCase()?a+' vs '+h:'',
-          away_team:a,home_team:h,game_date:val('date'),player:team,market,outcome:team,
+          game_date:val('date'),player:team,market,outcome:team,
           game_pk:val('sport')==='mlb'?val('pk')||null:null,
           line:market==='moneyline'?null:val('line')===''?NaN:Number(val('line'))};
       }
@@ -4868,7 +4927,10 @@ async function trackerConfirmResult(slipId,select,button){
     const color=cents<0?"#b73a50":"#008469";
     ptLine=new Chart(canvas,{type:"line",data:{labels,datasets:[{data:values,label:"Profit",pointRadius:0,pointHoverRadius:4,borderWidth:2.5,borderColor:color,backgroundColor:color+"16",fill:true}]},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{intersect:false,mode:"index"},plugins:{legend:{display:false},datalabels:{display:false},tooltip:{callbacks:{title:items=>"Day "+items[0].label,label:item=>signedMoney(item.parsed.y)}}},scales:{x:{grid:{display:false},ticks:{maxTicksLimit:6}},y:{beginAtZero:true,ticks:{maxTicksLimit:5,callback:v=>"$"+v}}}}});
   }
-  window.addEventListener("ptRefresh",()=>loadMonth());
+  window.addEventListener("ptRefresh",e=>{
+    if(e.detail?.day){selectedDate=e.detail.day;monthInput.value=selectedDate.slice(0,7);}
+    loadMonth();
+  });
   window.addEventListener("storage",e=>{if(e.key==="bt203Refresh"){loadMonth();loadAnalyticsSummary();if(!trackerHasOpenSlip())loadSlips();}});
   window.addEventListener("DOMContentLoaded",async()=>{if(await getAuthToken({silent:true}).catch(()=>null))loadMonth();});
   function setStatus(message, type = "") {
