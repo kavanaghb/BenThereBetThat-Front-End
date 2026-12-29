@@ -1362,7 +1362,7 @@ function hasActiveSiteTrial() {
 // ===================================================
 // 🎁 Refresh Free Pass Status From Backend
 // ===================================================
-async function refreshFreePassStatus(signal = undefined) {
+async function refreshFreePassStatus(signal = undefined, report = null) {
 
   // Reset first so another account cannot inherit state
   window.freePassUsed = false;
@@ -1467,6 +1467,7 @@ async function refreshFreePassStatus(signal = undefined) {
     );
 
 
+    if (report && typeof pass.used === "boolean") report(pass);
     // Update all free-pass UI
     updateMlbFreePassUI();
 
@@ -2021,13 +2022,13 @@ document
 // ===================================================
 // 🔍 Check Subscription Status (Frontend UI Updater)
 // ===================================================
-async function checkSubscriptionStatus(user_id) {
+async function checkSubscriptionStatus(user_id, r41subscription = null) {
   const overlay = document.getElementById("subscription-loading-overlay");
   if (overlay) overlay.classList.remove("hidden"); // 🔄 show spinner
 
   try {
     // ✅ Unified safe fetch with timeout + user alerts
-    const data = await safeFetch(`${window.API_BASE}/api/subscription-details?user_id=${user_id}`);
+    const data = r41subscription || await safeFetch(`${window.API_BASE}/api/subscription-details?user_id=${user_id}`);
 
     const subStatus = data.subscription_status || "inactive";
     const accessUntil = data.access_until;
@@ -2094,7 +2095,8 @@ window.hasPremiumAccess =
   Boolean(hasAccess);
 
 // Also load authenticated free-pass status
-await refreshFreePassStatus();
+let verifiedPass=false;
+await refreshFreePassStatus(undefined,()=>{verifiedPass=true});
 
 // Paid users can use everything.
 // Free users must select their matching pass sport.
@@ -2230,6 +2232,7 @@ case "canceled": {
           ? "#e67e22"
           : "#cc0000";
     }
+    return verifiedPass || window.hasPremiumAccess ? data : null;
   } catch (err) {
     console.error("❌ Error fetching subscription status:", err);
     const statusEl = document.getElementById("subscription-status");
@@ -9659,6 +9662,166 @@ function sortTableByColumn(table, columnIndex, ascending) {
 
 // --- Sign In ---
 
+// BTBT_R41
+const r41 = (() => {
+ const el=id=>document.getElementById(id), panel=el('r41panel'), banner=el('r41trial');
+ if(!panel||!banner||!signinForm||!signupForm)return null;
+ let address='',busy=false,deadline=0,tick,who='',pending=null,epoch=0,expiryTimer;
+ const notice=msg=>{el('r41notice').textContent=msg};
+ function mode(name){
+  notice('');
+  signinForm.hidden=name!=='signin';signupForm.hidden=name!=='signup';
+  panel.hidden=name!=='verify';el('forgot-btn').hidden=signinForm.hidden;
+  el('r41switch').textContent=name==='signin'?'New here? Create a free account':'Already confirmed? Sign in';
+  if(name==='signup')el('r41switch').textContent='Already registered? Sign in';
+  if(address&&name==='signin')el('signin-email').value=address;
+  if(name==='verify')el('r41address').textContent=address;
+  const target=name==='verify'?el('r41title'):el(name+'-email');
+  target?.focus({preventScroll:true});
+  panel.closest('.auth-card').scrollTop=0;
+ }
+ el('r41switch').onclick=()=>{if(!busy){if(!signupForm.hidden)address=el('signup-email').value.trim();mode(signinForm.hidden?'signin':'signup')}};
+ el('r41edit').onclick=()=>{if(!busy){mode('signup');el('signup-email').value=address}};
+ function countdown(){
+  const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+  el('r41resend').disabled=busy||left>0;
+  el('r41resend').textContent=left?'Resend in '+left+'s':'Resend confirmation';
+  if(!left)clearInterval(tick)
+ }
+ function cooldown(){
+  clearInterval(tick);deadline=Date.now()+60000;tick=setInterval(countdown,1000);countdown()
+ }
+ function block(flag){
+  busy=flag;for(const id of ['signin-btn','signup-btn','r41switch','r41edit'])el(id).disabled=flag;
+  countdown()
+ }
+ function verify(email){
+  address=email;signupForm.reset();el('signin-password').value='';mode('verify')
+ }
+ el('r41resend').onclick=async()=>{
+  if(busy||Date.now()<deadline||!address)return;
+  block(true);notice('Requesting a new link…');
+  try{
+   const {error}=await supabase.auth.resend({type:'signup',email:address});
+   if(error)throw error;
+   notice('If confirmation is pending, check your inbox for a fresh link.')
+  }catch{notice('Could not resend yet. Wait a minute or sign in if already confirmed.')}
+  finally{cooldown();block(false)}
+ };
+ async function profile(user){
+  const response=await fetch(window.API_BASE+'/api/create-user',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:user.id,email:user.email}),signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw Error('Profile unavailable')
+ }
+ signupForm.addEventListener('submit',async e=>{
+  e.preventDefault();if(busy||signupForm.hidden)return;
+  const email=el('signup-email').value.trim(),password=el('signup-password').value.trim();
+  if(!email||!password||password!==el('signup-confirm').value.trim())return notice('Enter an email and two matching passwords.');
+  if(email.toLowerCase()===address.toLowerCase()&&Date.now()<deadline){verify(email);return}
+  block(true);notice('Creating your account…');
+  try{
+   const {data,error}=await supabase.auth.signUp({email,password,options:{data:{btbt_trial_flow:'r41'}}});
+   if(error)throw error;
+   const u=data?.user;
+   if(!data?.session){verify(email);cooldown()}else start(data.session)
+   if(u?.id&&u.email&&u.identities?.length&&!data?.session){
+    try{await profile(u)}catch{notice('Continue with email confirmation. We’ll check your profile at sign-in.')}
+   }
+  }catch(err){
+   if(err.code==='user_already_exists'||err.code==='email_exists'){verify(email)}
+   else if(err.status===429){verify(email);cooldown();notice('Too many requests. Wait a minute before trying again.')}
+   else notice(err.message||'Could not create your account. Try again.')
+  }finally{block(false)}
+ });
+ signinForm.addEventListener('submit',async e=>{
+  e.preventDefault();if(busy||signinForm.hidden)return;
+  const email=el('signin-email').value.trim(),password=el('signin-password').value.trim();
+  block(true);notice('Signing in…');
+  try{
+   const {data,error}=await supabase.auth.signInWithPassword({email,password});
+   if(error)throw error;
+   signinForm.reset();if(data?.session)start(data.session)
+  }catch(err){
+   if(err.code==='email_not_confirmed'||/email not confirmed/i.test(err.message))verify(email);
+   else notice('Could not sign in. Check your email and password or use Forgot Password.')
+  }finally{block(false)}
+ });
+ function draw(msg,label,fn){
+  clearTimeout(expiryTimer);banner.hidden=!msg;banner.replaceChildren();
+  if(!msg)return;
+  const copy=document.createElement('span');copy.textContent=msg;banner.append(copy);
+  if(label){
+   const b=document.createElement('button');b.type='button';b.textContent=label;
+   b.onclick=()=>{b.disabled=true;fn()};banner.append(b)
+  }
+ }
+ function reset(){
+  epoch++;who='';pending=null;draw('');window.hasPremiumAccess=false;
+  window.hasActiveFreePass=false;window.freePassUsed=false;window.freePassExpiresAt=null;window.freePassSport=null
+ }
+ function start(s,manual=false){
+  const u=s?.user;if(!u?.id||!s.access_token)return;
+  if(who===u.id&&pending)return pending;
+  if(who!==u.id)reset();
+  who=u.id;const n=epoch;
+  const current=()=>epoch===n&&who===u.id;
+  showMainContent();clearInterval(tick);address='';deadline=0;signupForm.reset();signinForm.reset();
+  draw('Checking your access…');
+  const retry=()=>{if(current())draw('We couldn’t verify access. Your trial may already be active.','Check again',()=>start(s))};
+  async function run(){
+   let prechecked;
+   const fresh=(await supabase.auth.getSession()).data.session;
+   if(!current()||fresh?.user?.id!==u.id)return;
+   const headers={Authorization:'Bearer '+fresh.access_token};
+   const read=()=>fetch(window.API_BASE+'/api/free-pass-status',{headers,cache:'no-store',signal:AbortSignal.timeout(15000)});
+   const auto=u.user_metadata?.btbt_trial_flow==='r41';
+   if((auto||manual)&&u.email_confirmed_at){
+   let response=await read();
+   if([404,500].includes(response.status)&&u.email_confirmed_at&&current()){await profile(u);response=await read()}
+   if(!response.ok)throw Error();
+   const pass=(await response.json()).free_pass;
+   if(!current()||!pass)throw Error();
+   if(pass.eligible===true&&pass.used===false&&u.email_confirmed_at&&(auto||manual)){
+    const sub=prechecked=await safeFetch(window.API_BASE+'/api/subscription-details?user_id='+encodeURIComponent(u.id));
+    if(!current())return;
+    if(!sub?.subscription_status)throw Error();
+    if(sub.subscription_status==='inactive'&&!sub.last_payment_date&&!sub.stripe_subscription_id&&(!sub.access_until||Date.parse(sub.access_until)<=Date.now())){
+     draw('Starting your 24-hour trial…');
+     const result=await fetch(window.API_BASE+'/api/activate-free-pass',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({sport:'all_access'}),signal:AbortSignal.timeout(20000)});
+     if(!result.ok&&result.status!==409&&result.status!==400)throw Error()
+    }
+   }
+   }
+   if(!current())return;
+   const result=await checkSubscriptionStatus(u.id,prechecked);
+   if(!current())return;
+   if(!result){retry();return}
+   const plans=()=>document.querySelector('#rail [data-go="account"]')?.click();
+   if(window.hasPremiumAccess)return draw('');
+   if(window.hasActiveFreePass){
+    const end=new Date(window.freePassExpiresAt);
+    const until=end.toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'});
+    draw((window.freePassSport==='all_access'?'All sports':'Free pass')+' · Active until '+until+' CT. Ends automatically.','Premium · $9.99/mo',e=>{plans();banner.querySelector('button').disabled=false});
+    expiryTimer=setTimeout(()=>{if(current())start(s)},Math.max(2000,end-Date.now()+1000));return
+   }
+   if(window.freePassUsed)return draw('Your trial has ended.','View membership',()=>{plans();banner.querySelector('button').disabled=false});
+   if(manual||!u.email_confirmed_at||result.last_payment_date||result.stripe_subscription_id||result.subscription_status!=='inactive')return draw('Review your access in My Account.','My Account',()=>{plans();banner.querySelector('button').disabled=false});
+   draw('Your one-time 24-hour trial is ready. No card required.','Start free trial',()=>start(s,true))
+  }
+  pending=run().catch(async()=>{if(current()){await checkSubscriptionStatus(u.id);if(current()&&window.hasPremiumAccess)draw('');else if(current()&&window.hasActiveFreePass)draw('Trial active. Choose a sport to get started.');else retry()}}).finally(()=>{if(current())pending=null});
+  return pending
+ }
+ let authRevision=0;
+ supabase.auth.onAuthStateChange((event,s)=>{
+  const rev=++authRevision;
+  if(!s){reset();if(event!=='INITIAL_SESSION'||!authContainer?.classList.contains('open'))showGuestLanding();return}
+  if(event==='PASSWORD_RECOVERY')return;
+  if(event==='TOKEN_REFRESHED'&&s.user.id===who)return;
+  setTimeout(()=>{if(rev===authRevision&&s.user.id!==who)start(s)},0)
+ });
+ return {mode}
+})();
+
+if(!r41){
 if (signinForm) {
   signinForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -9771,6 +9934,8 @@ alert(
 
 
 // ===================================================
+
+}
 // 🧹 Clear Account-Specific Dashboard State
 // ===================================================
 function resetAccountScopedState() {
@@ -10007,6 +10172,7 @@ if (signoutBtn) {
 // ===================================================
 
 function openAuthModal(mode = "signin") {
+  // R41 uses one visible form.
 
   if (!authContainer) return;
 
@@ -10029,6 +10195,7 @@ function openAuthModal(mode = "signin") {
 
 
   // -----------------------------------
+  if (r41) { r41.mode(mode); return; }
   // Focus requested form
   // -----------------------------------
   if (mode === "signup") {
@@ -10276,6 +10443,8 @@ document.addEventListener(
 
 
 // ===================================================
+
+if(!r41){
 // 🔄 AUTO LOGIN
 // ===================================================
 supabase.auth
@@ -10350,6 +10519,8 @@ supabase.auth.onAuthStateChange(
 
 
 // -----------------------------------------------------------
+
+}
 // ⚙️ Enable or Disable Data Buttons
 // -----------------------------------------------------------
 if (typeof subStatus !== "undefined") {

@@ -804,7 +804,7 @@ body:has(#publicLanding:not([style*="display: none"]):not([style*="display:none"
       <h2>Create Free Account</h2>
 
       <p class="auth-free-note">
-        Start your one-time 24-hour trial when you’re ready. No card required. The trial ends automatically.
+        Your 24-hour trial starts automatically when you first sign in after confirming your email. No card required. The trial ends automatically.
       </p>
 
       <input
@@ -858,7 +858,33 @@ body:has(#publicLanding:not([style*="display: none"]):not([style*="display:none"
     </button>
 
 
-    <p id="auth-message"></p>
+    <style>
+#auth-container .auth-card{box-sizing:border-box;overflow-y:auto;padding:24px}
+#auth-container [hidden],#auth-container .divider,#r41trial[hidden]{display:none!important}
+#auth-container #r41panel{background:#edf4ff;border-radius:14px;color:#12284e;padding:18px;font:15px/1.5 system-ui}
+#r41panel h2{font-size:22px;margin:0 0 10px}
+#r41address{display:block;overflow-wrap:anywhere;color:#1c469f}
+#auth-container #r41notice{color:#882e17;font:600 14px/1.4 system-ui}
+#auth-container #r41notice:empty{display:none}
+#auth-container :is(#r41switch,#r41edit,#r41resend),#main-content #r41trial button{min-height:44px;padding:9px 13px;background:#214ec5;color:white;cursor:pointer;border:none;border-radius:10px;font:600 15px/1.35 system-ui;white-space:normal;box-shadow:none;letter-spacing:normal;text-transform:none;width:100%;margin:5px 0}
+#auth-container :is(#r41edit,#r41resend,#r41switch){color:#204ba6;background:#e9f0ff}
+#auth-container #r41panel:not([hidden])~#r41switch{background:#214ec5;color:white}
+#auth-container button:disabled{opacity:.65;cursor:wait}
+#main-content #r41trial{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;background:#e6f6f0;border:1px solid #b8e1d6;border-radius:14px;color:#104c41;font:600 14px/1.5 system-ui;margin:10px 0}
+#main-content #r41trial button{width:auto;flex-shrink:0;margin:0}
+@media(max-width:580px){#main-content #r41trial{align-items:stretch;flex-direction:column;text-align:center}}
+</style>
+<section hidden id="r41panel">
+<h2 id="r41title" tabindex="-1">Check your email</h2>
+Look for <strong>Confirm Your Signup</strong> at <strong id="r41address"></strong>
+<p>Open the confirmation link to finish signing in. If you’re already confirmed, sign in below.</p>
+<p>Can’t find it? Check spam or request another link.</p>
+<button type="button" id="r41resend">Resend confirmation</button>
+<button type="button" id="r41edit">Change email</button>
+</section>
+<p role="status" id="r41notice"></p>
+<button type="button" id="r41switch">New here? Create a free account</button>
+<p id="auth-message"></p>
 
 
     <p class="login-disclaimer">
@@ -962,6 +988,7 @@ body:has(#publicLanding:not([style*="display: none"]):not([style*="display:none"
 
  <button data-go="account"><i aria-hidden="true">◎</i><span>My Account<em>Billing &amp; support</em></span></button>
 </nav>
+<aside hidden id="r41trial" role="status"></aside>
 <div id="platformPanel">
  <div id="platformGroup" role="group" aria-label="Choose a platform">
   <button type="button" data-book="prizepicks" aria-pressed="true">PrizePicks</button>
@@ -1846,7 +1873,7 @@ Example: 2-Pick paying 3× ⇒ (1/3)^(1/2) ≈ 0.577 → 57.7 %.
   =============================== -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="script.js?v=BTBT-R35"></script>
+<script src="script.js?v=BTBT-R41"></script>
 <script>
 (() => {
  const ok=window.BTBoard?.version==='R19';
