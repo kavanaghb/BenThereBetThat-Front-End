@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://bentherebetthat-api.onrender.com; base-uri 'none'; form-action 'none'">
+<title>Members · Ben There Bet That</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fc;color:#122745;font:15px/1.5 system-ui,sans-serif}
+main,header>div{width:min(1120px,92%);margin:auto}header{background:#102442;color:white;padding:18px 0}header b{font-size:19px;letter-spacing:-.7px}header span{color:#91baff}a{color:inherit}
+.flex,.row,.cols{display:flex;align-items:center;gap:12px;justify-content:space-between}
+h1,h2,p{margin:0 0 10px}h1{font-size:clamp(26px,4vw,36px);letter-spacing:-1px}h2{font-size:19px}main{padding:30px 0}small,p,.cols{color:#536581;font-size:14px}
+button,input,select{border:1px solid #cdd9ea;border-radius:10px;font:inherit;font-size:16px;padding:11px 14px;background:white;color:inherit;min-width:0}#info{overflow-wrap:anywhere}.tile{background:linear-gradient(135deg,#fff,#f9fbff)}
+button{cursor:pointer;font-weight:650}button:hover{border-color:#2153cc;background:#eef4ff}.primary{background:#234fc1;color:white}.primary:hover{background:#123a9b}
+.panel,dialog,.tile{background:white;border:1px solid #dce4ef;border-radius:16px;padding:20px}
+form,dialog{width:min(450px,100%);margin:7vh auto}form input,form button{width:100%;margin-top:10px}
+#metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0}
+.tile strong{display:block;font-size:30px;letter-spacing:-1px}.tile:first-child{background:#142e56;color:white}.tile:first-child small{color:#cfddff}
+#bars{display:flex;align-items:end;gap:1%;height:125px;margin:16px 0 22px}.bar{flex:1;text-align:center;font-size:12px}.bar i{display:block;background:#4272dc;border-radius:5px 5px 0 0}.bar:last-child i{background:#14917a}
+.tools{margin:18px 0;flex-wrap:wrap}.tools>*{flex:1 1 180px}
+.row,.cols{display:grid;grid-template-columns:2.3fr 1.25fr 1fr 1fr .6fr;gap:10px;text-align:left;width:100%;padding:14px 8px}
+.row{font-size:14px;border:0;border-top:1px solid #e7edf6;border-radius:0;font-weight:500;overflow-wrap:anywhere}
+.row small{display:block;font-size:12px}.row b{color:#214ea8}.row em{font-style:normal;color:#136858}
+dialog{max-width:94vw;margin:auto;overflow-wrap:anywhere;color:inherit}dialog::backdrop{background:#0a1c3bb3}dialog p{margin:10px 0}#msg{color:#983a21;margin:12px 0}.row u{display:none} [hidden]{display:none!important}
+@media(max-width:740px){#metrics{grid-template-columns:1fr 1fr;gap:8px}.tile,.panel{padding:13px}.cols{display:none}.row{grid-template-columns:1fr 1fr}.row b{grid-column:1/-1}.row u{display:inline;text-decoration:none}.bar:nth-child(even) small{visibility:hidden}.bar small{font-size:11px}.tools{gap:6px}header b{font-size:16px}}
+</style></head><body>
+<header><div class="flex"><b>Ben There <span>Bet That!</span></b><a href="/">Back to site</a></div></header>
+<main>
+<form class="panel" id="gate">
+<h2>Owner dashboard</h2><p>Sign in on the main site in this browser first. Use the same website address for both pages.</p>
+<label>Dashboard key<input type="password" id="key" autocomplete="off" required maxlength="256"></label>
+<button class="primary">Unlock dashboard</button></form>
+<div id="msg" role="status"></div>
+<section id="view" hidden>
+<div class="flex"><h1>Customer overview</h1><button id="lock">Lock</button></div>
+<p id="stamp"></p><div id="metrics"></div>
+<div class="panel"><h2>New accounts · 14 days</h2><div id="bars"></div>
+<p>All figures exclude hidden accounts. Active Stripe subscriptions may include promotions. Trial status is counted separately.</p></div>
+<div class="flex tools"><select id="scope" aria-label="Account visibility"><option>Customers</option><option>Hidden accounts</option><option>All accounts</option></select>
+<input type="search" id="search" placeholder="Search email" aria-label="Search by email">
+<select id="filter" aria-label="Filter accounts"><option>All accounts</option><option>Active trial</option><option>Expired trial</option><option>Stripe active</option><option>Friends &amp; family</option><option>Pending cancellation</option><option>Inactive</option><option>Repeat logins</option><option>Unconfirmed</option></select>
+<select id="sort" aria-label="Sort"><option>Newest first</option><option>Most logins</option><option>Last sign-in</option><option>Most slips</option><option>Oldest first</option></select>
+</div>
+<div class="panel"><h2 id="count"></h2><p>Select a member for login history. Counts include recorded login events only. Signup and token refresh events are excluded. History may be incomplete.</p>
+<div class="cols"><span>Member / account age</span><span>Membership</span><span>Trial</span><span>Last sign-in</span><span>Logins</span></div>
+<div id="rows"></div></div></section>
+<dialog id="detail"><div class="flex"><h2>Member details</h2><button id="close">Close</button></div><div id="info"></div></dialog>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), zone='America/Chicago';
+const fmt=(x,time=true)=>x?new Date(x).toLocaleString('en-US',{timeZone:zone,dateStyle:'medium',...(time?{timeStyle:'short'}:{})}):'—';
+const dateKey=x=>new Date(x).toLocaleDateString('sv-SE',{timeZone:zone});
+const add=(parent,tag,text,cls='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;parent.append(e);return e};
+let list=[],timer,sessionToken,request,asof,credential;
+const autoHide=x=>x.status==='active'&&!x.stripe;
+const hidden=x=>x.owner||(x.override??autoHide(x));
+const age=x=>(Date.parse(dateKey(asof))-Date.parse(dateKey(x.joined)))/86400000;
+const ageText=x=>age(x)===0?'Joined today':age(x)+' day'+(age(x)===1?'':'s')+' old';
+async function saveMode(x,select,btn,notice){
+ const userToken=sessionToken,mode=select.value;
+ if(!userToken||session()!==userToken)return lock('Sign in again.');
+ btn.disabled=select.disabled=true;notice.textContent='Saving…';
+ try{
+  const res=await fetch('https://bentherebetthat-api.onrender.com/api/admin/r40a/reporting',{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+userToken,'X-Dashboard-Key':credential,'Content-Type':'application/json'},body:JSON.stringify({account_id:x.account_id,mode})});
+  if(!res.ok||!(await res.json()).saved)throw Error();
+  if(userToken!==sessionToken||!list.includes(x))return;
+  x.override=mode==='auto'?null:mode==='exclude';
+  summary({customers:list,asof});
+  notice.textContent=hidden(x)?'Saved · Hidden from statistics':'Saved · Included in statistics';
+ }catch{notice.textContent='Save unconfirmed. Reopen the dashboard to check.'}
+ finally{btn.disabled=select.disabled=false}
+}
+function session(){try{return JSON.parse(localStorage.getItem('sb-pkvkezbakcvrhygowogx-auth-token'))?.access_token}catch{return null}}
+function lock(message=''){
+ request?.abort();clearTimeout(timer);sessionToken=credential=null;list=[];$('scope').selectedIndex=0;$('detail').close();
+ for(const id of ['rows','info','metrics','bars','stamp','count'])$(id).replaceChildren();
+ $('view').hidden=true;$('gate').hidden=false;$('key').value='';$('search').value='';
+ $('filter').selectedIndex=$('sort').selectedIndex=0;$('msg').textContent=message
+}
+$('lock').onclick=()=>lock();$('close').onclick=()=>$('detail').close();
+addEventListener('pagehide',()=>lock());addEventListener('storage',()=>{if(sessionToken&&session()!==sessionToken)lock('Session changed. Unlock again.')});
+function reset(){if(sessionToken){clearTimeout(timer);timer=setTimeout(()=>lock('Locked after 5 minutes of inactivity.'),300000)}}
+for(const event of ['pointerdown','keydown','scroll'])addEventListener(event,reset);
+function membership(x){return x.status==='active'?(x.stripe?'Stripe active':'Friends & family'):x.status==='pending_cancel'?'Pending cancellation':x.status==='inactive'?'Inactive':x.status}
+function show(x){
+ const box=$('info');box.replaceChildren();add(box,'b',x.email||'No email');
+ add(box,'p',ageText(x)+' · '+(hidden(x)?'Hidden from statistics':'Included in statistics'));
+ if(x.owner)add(box,'p','Owner · always excluded');
+ else{
+  add(box,'b','Reporting only');
+  const sel=add(box,'select','');sel.style.cssText='width:100%;margin:8px 0';sel.setAttribute('aria-label','Reporting preference');
+  for(const [mode,label] of [['auto',autoHide(x)?'Automatic · hide friends & family':'Automatic · include'],['exclude','Hide from statistics'],['include','Include in statistics']])add(sel,'option',label).value=mode;
+  sel.value=x.override==null?'auto':x.override?'exclude':'include';
+  const btn=add(box,'button','Save preference','primary'),notice=add(box,'p','Access and billing stay unchanged.');notice.setAttribute('role','status');btn.onclick=()=>saveMode(x,sel,btn,notice)
+ }
+ for(const t of ['Joined · '+fmt(x.joined),x.confirmed?'Email confirmed':'Email unconfirmed','Membership · '+membership(x),'Access until · '+fmt(x.access_until),'Trial · '+x.trial,'Trial start · '+fmt(x.trial_start),'Trial end · '+fmt(x.trial_end),'Saved slips · '+x.slips,'Last sign-in · '+fmt(x.last_auth),x.logins+' logins across '+x.days+' Central calendar days'])add(box,'p',t);
+ add(box,'b','Recent logins · up to 20');for(const t of x.recent)add(box,'div',fmt(t));if(!x.recent.length)add(box,'p','No recorded logins');$('detail').showModal()
+}
+function render(){
+ const f=$('filter').value,s=$('search').value.trim().toLowerCase(),order=$('sort').selectedIndex;
+ const scope=$('scope').selectedIndex;
+ const pool=list.filter(x=>scope===2||Boolean(hidden(x))===(scope===1));
+ const subset=pool.filter(x=>(x.email||'').toLowerCase().includes(s)&&(f==='All accounts'||membership(x)===f||x.trial+' trial'===f||(f==='Repeat logins'&&x.logins>1)||(f==='Unconfirmed'&&!x.confirmed)));
+ subset.sort((a,b)=>[Date.parse(b.joined)-Date.parse(a.joined),b.logins-a.logins,(Date.parse(b.last_auth)||0)-(Date.parse(a.last_auth)||0),b.slips-a.slips,Date.parse(a.joined)-Date.parse(b.joined)][order]);
+ $('count').textContent=subset.length+' of '+pool.length+' · '+$('scope').value;$('rows').replaceChildren();
+ for(const x of subset){
+ const r=add($('rows'),'button','','row');r.onclick=()=>show(x);
+ const name=add(r,'b',x.email||'No email');add(name,'small',ageText(x)+(hidden(x)?' · Hidden':'')+' · '+fmt(x.joined,false));
+ add(r,'span',membership(x));add(r,'em',x.trial+' trial');const last=add(r,'span','');add(last,'u','Last sign-in · ');last.append(fmt(x.last_auth,false));const n=add(r,'strong',x.logins);add(n,'u',' logins')
+ }
+}
+$('scope').onchange=$('search').oninput=$('filter').onchange=$('sort').onchange=render;
+function summary(data){
+ asof=data.asof;list=data.customers;
+ $('metrics').replaceChildren();$('bars').replaceChildren();
+ const included=list.filter(x=>!hidden(x));
+ $('scope').options[1].textContent='Hidden accounts ('+(list.length-included.length)+')';const today=Date.parse(dateKey(data.asof)+'T00:00:00Z');
+
+ const count=fn=>included.filter(fn).length;
+ $('stamp').textContent='Snapshot · '+fmt(data.asof)+' CT · Lock and reopen to refresh';
+ for(const [label,num] of [['Customers',included.length],['Joined today',count(x=>age(x)===0)],['Last 7 days',count(x=>age(x)<7)],['Last 30 days',count(x=>age(x)<30)],['Active trials',count(x=>x.trial==='Active')],['Stripe active',count(x=>membership(x)==='Stripe active')],['Expired trials',count(x=>x.trial==='Expired')],['2+ logins',count(x=>x.logins>1)]]){
+ const t=add($('metrics'),'div','','tile');add(t,'small',label);add(t,'strong',num)}
+ const counts=Array.from({length:14},(_,i)=>count(x=>age(x)===13-i));
+ counts.forEach((n,i)=>{const b=add($('bars'),'div',n,'bar');add(b,'i','').style.height=(2+76*n/Math.max(1,...counts))+'px';const d=new Date(today-(13-i)*86400000);add(b,'small',d.getUTCDate());b.title=d.toISOString().slice(0,10)+' · '+n});
+ render();$('gate').hidden=true;$('view').hidden=false;$('msg').textContent=''
+}
+$('gate').onsubmit=async e=>{
+ e.preventDefault();const token=session(),key=$('key').value;$('key').value='';
+ if(!token)return lock('Sign in on the main site first, then return here.');
+ $('msg').textContent='Checking access…';const btn=e.target.querySelector('button');btn.disabled=true;
+ request=new AbortController();const timeout=setTimeout(()=>request.abort(),45000);
+ try{
+ const res=await fetch('https://bentherebetthat-api.onrender.com/api/admin/r40a',{method:'POST',cache:'no-store',redirect:'error',signal:request.signal,headers:{Authorization:'Bearer '+token,'X-Dashboard-Key':key}});
+ if(!res.ok)return lock(res.status===401?'Sign in again on the main site.':res.status===403?'Access denied. Check your account and dashboard key.':'Dashboard unavailable · HTTP '+res.status);
+ const data=await res.json();if(session()!==token||request.signal.aborted)return lock('Session changed. Try again.');
+ credential=key;sessionToken=token;reset();summary(data)
+ }catch{lock('Could not open the dashboard. Check the connection and try again.')}finally{clearTimeout(timeout);btn.disabled=false}
+};
+</script></body></html>
