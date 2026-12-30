@@ -16041,12 +16041,107 @@ function drawForm(log,line,side,season=''){
 
 // BTBT Ben NBA v1. Display only. Batch visible tiles, share requests per board.
 const benBoards=new WeakMap();
-async function benFetch(items){
- try{return await benRead35(items)}
+
+// R46B. Limit concurrent requests and retry transient model reads only.
+function lane46(limit){
+ let active=0;
+ const waiting=[];
+ function next(){
+  if(active>=limit||!waiting.length)return;
+  active++;
+  const {task,ok,fail}=waiting.shift();
+  Promise.resolve().then(task).then(ok,fail).finally(()=>{active--;next()});
+ }
+ return task=>new Promise((ok,fail)=>{waiting.push({task,ok,fail});next()});
+}
+const nbaLane46=lane46(2),collegeLane46=lane46(2),profiles46=new WeakMap();
+function check46(r){
+ if(r.ok)return;
+ const header=r.headers.get('Retry-After');
+ const wait=header==null?0:/^\d+$/.test(header)?Number(header)*1000:Date.parse(header)-Date.now();
+ throw Object.assign(Error('Model unavailable'),{retry46:[408,429,500,502,503,504].includes(r.status),wait});
+}
+async function read46(fn){
+ try{return await fn()}
  catch(e){
-  if(!e.retry35)throw e;
-  await new Promise(done=>setTimeout(done,650+Math.random()*450));
-  return benRead35(items);
+  if(!(e.retry46||e.name==='TimeoutError'||e.name==='TypeError'||e.name==='AbortError')||e.wait>6000)throw e;
+  await new Promise(done=>setTimeout(done,Math.max(e.wait||0,900+Math.random()*600)));
+  return fn();
+ }
+}
+const unavailable46=x=>!x||x.status==='Estimate unavailable'||x.r27_missing===true;
+async function benFetch(items){
+ return nbaLane46(async()=>{
+  let retried=false;
+  const out=await read46(async()=>{
+   if(retried)return benRead35(items);
+   try{return await benRead35(items)}catch(e){retried=true;throw e}
+  });
+  const ids=items.map((_,i)=>i).filter(i=>unavailable46(out[i]));
+  if(ids.length&&!retried){
+   await new Promise(done=>setTimeout(done,1100));
+   try{
+    const recovered=await benRead35(ids.map(i=>items[i]));
+    ids.forEach((i,j)=>out[i]=recovered[j]);
+   }catch{} // Retain successful estimates in this batch.
+  }
+  return out;
+ });
+}
+async function college46(node,p){
+ const b=board,bb=b.sport==='basketball_ncaab';
+ const label=el('small','Ben’s Model','benName');
+ const show=msg=>node.replaceChildren(label,el('span',msg,'unpriced'));
+ show('Calculating…');
+ const teams=p.event.split(/\s+(?:vs\.?|at|@)\s+/i);
+ if(teams.length!==2||!teams.every(Boolean))return show('Check matchup');
+ const params=new URLSearchParams({player:p.player,market:p.market,line:String(p.line),
+  outcome:p.side==='over'?'Over':'Under',team_a:teams[0],team_b:teams[1]});
+ if(p.team)params.set('player_team',p.team);
+ if(bb)params.set('limit','10');
+ else{
+  if(p.home)params.set('home_team',p.home);
+  if(p.away)params.set('away_team',p.away);
+  params.set('no_vig',String(p.p));params.set('books_used',String(p.books));
+ }
+ const url=root.API_BASE+'/api/'+(bb?'ncaab':'ncaaf')+'/player-profile?'+params;
+ let cache=profiles46.get(b);
+ if(!cache){cache=new Map();profiles46.set(b,cache)}
+ const key=p.eventId+'|'+url;
+ let record=cache.get(key);
+ if(!record||record.until<Date.now()){
+  record={until:Date.now()+60000,job:collegeLane46(()=>read46(async()=>{
+   if(b!==board||p.start<=Date.now()/1000)return null;
+   const r=await fetch(url,{signal:AbortSignal.timeout(8500)});
+   check46(r);
+   const data=await r.json();
+   if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Invalid profile');
+   return data;
+  }))};
+  cache.set(key,record);
+ }
+ try{
+  const d=await record.job;
+  if(board!==b||!node.isConnected)return;
+  if(!d||p.start<=Date.now()/1000)return show('Pregame only');
+  if(bb){
+   if(!d.available)return show(({PLAYER_TEAM_NOT_CONFIRMED:'Team unconfirmed',MARKET_NOT_SUPPORTED:'Unsupported prop',NO_MATCHING_GAME_LOGS:'No game logs'})[d.reason]||'Limited history');
+   const x=d.projection,v=num(x?.value);
+   if(!x?.available||v===null)return show(x?.status_label||'Limited history');
+   node.replaceChildren(label,el('span','Proj. '+v.toFixed(1),'benPick'),el('span','Experimental baseline','projection'));
+  }else{
+   if(d.model_status==='market_only'||d.identity?.match_confidence==='Unavailable')return show('Market only');
+   const v=pct(d.projected_win_rate);
+   if(!v||d.available===false||!(+d.season_games>0||+d.prior_2025_games>0||d.game_log?.length))return show('Limited history');
+   node.replaceChildren(label,el('span',p.side.toUpperCase()+' '+fmt(v),'benPick'),el('span',d.market_available?'History + market':'History only','projection'));
+  }
+ }catch(e){
+  if(cache.get(key)===record)cache.delete(key);
+  if(board!==b||!node.isConnected)return;
+  show('Estimate unavailable');
+  const retry=el('button','Try again');retry.type='button';
+  retry.onclick=e=>{e.preventDefault();e.stopPropagation();if(b===board)college46(node,p)};
+  node.append(retry);
  }
 }
 async function benRead35(items){
@@ -16058,7 +16153,8 @@ async function benRead35(items){
   headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},
   body:JSON.stringify(items)
  });
- if(!response.ok)throw Object.assign(Error('NBA estimates unavailable'),{retry35:[502,503,504].includes(response.status)});
+ if(response.status===403)throw Object.assign(Error('NBA access not confirmed'),{retry46:true,wait:2100,access46:true});
+ check46(response);
  const results=await response.json();
  if(!Array.isArray(results)||results.length!==items.length)throw Error('Unexpected NBA response');
  return results;
@@ -16076,8 +16172,11 @@ function benEstimate(b,q){
   const waiting=cache.pending.splice(0);
   while(waiting.length){
    const group=waiting.splice(0,10);
-   benFetch(group.map(g=>g.q)).then(results=>group.forEach((g,i)=>g.resolve(results[i]))).catch(()=>{
-    group.forEach(g=>{cache.entries.delete(g.key);g.resolve({status:'Estimate unavailable'})});
+   benFetch(group.map(g=>g.q)).then(results=>group.forEach((g,i)=>{
+     if(unavailable46(results[i])){cache.entries.delete(g.key);g.resolve({status:'Estimate unavailable'})}
+     else g.resolve(results[i]);
+   })).catch(e=>{
+    group.forEach(g=>{cache.entries.delete(g.key);g.resolve({status:'Estimate unavailable',denied:!!e.access46})});
    });
   }
  });
@@ -16120,7 +16219,7 @@ async function benTile(node,p,detail=false){
  if(!node.isConnected||b!==board)return;
  if(p.start<=Date.now()/1000)return show('Pregame only');
  if(result?.status==='Estimate unavailable'){
-   show('Estimate unavailable');
+   show(result.denied?'Check NBA access':'Estimate unavailable');
    const retry=el('button','Try again');
    retry.type='button';
    retry.style.cssText='min-height:44px;padding:8px;color:#17356c;background:white;border:1px solid #abbfdf;border-radius:8px';
@@ -16802,6 +16901,7 @@ function stat(p,vegas){
  node.append(el('small',vegas?'Vegas no-vig':'Ben’s model'));
  if(vegas)node.append(el('span',p.side.toUpperCase()+' '+fmt(p.p)));
  else if(board?.sport==="basketball_nba")benTile(node,{...p,stale:sourceRows.get(p)?.OddsStale===true});
+ else if(['basketball_ncaab','americanfootball_ncaaf'].includes(board?.sport)&&modelText(p)==='—'&&p.projection==null&&!p.pass)college46(node,p);
  else modelDisplay(node,p);
  return node;
 }
