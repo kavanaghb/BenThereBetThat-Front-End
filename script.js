@@ -1101,45 +1101,35 @@ document.getElementById("forgot-btn")?.addEventListener("click", async () => {
 // ===================================================
 // 💳 Subscribe (Stripe Checkout Session)
 // ===================================================
-document.getElementById("subscribeBtn")?.addEventListener("click", async () => {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return alert("⚠️ You must be logged in to subscribe.");
+// R44 · Share checkout between the trial banner and My Account.
+let bt44Busy=false;
+async function bt44Checkout(){
+ if(bt44Busy)return;
+ bt44Busy=true;
+ const controls=[...document.querySelectorAll('#subscribeBtn,#freePassUpgradeBtn,#r41trial .bt44buy')];
+ const labels=controls.map(b=>b.textContent);
+ controls.forEach(b=>{b.disabled=true;b.textContent='Opening Stripe…'});
+ try{
+  const {data:{session}}=await supabase.auth.getSession();
+  if(!session?.access_token)throw Error('Sign in again to continue.');
+  const response=await fetch(window.API_BASE+'/api/create-checkout-session',{
+   method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
+   // Older R38 servers still require these fields during the rollout. R44 ignores them.
+   body:JSON.stringify({user_id:session.user.id,price_id:'price_1SQwKqRQcEP77lM7mAFxdp6T'}),signal:AbortSignal.timeout(30000),cache:'no-store',redirect:'error'
+  });
+  const data=await response.json();
+  if(!response.ok)throw Error(response.status===401?'Sign in again to continue.':typeof data.detail==='string'?data.detail:'Unable to open Stripe. Please try again.');
+  if(new URL(data.url).origin!=='https://checkout.stripe.com')throw Error('Unexpected checkout address. Contact support.');
+  if((await supabase.auth.getSession()).data.session?.user?.id!==session.user.id)throw Error('Account changed. Sign in again.');
+  location.assign(data.url)
+ }catch(e){
+  alert(e.name==='Error'?e.message:'Could not open checkout. Check your connection and try again.')
+ }finally{
+  bt44Busy=false;controls.forEach((b,i)=>{b.disabled=false;b.textContent=labels[i]})
+ }
+}
+document.getElementById('subscribeBtn')?.addEventListener('click',bt44Checkout);
 
-  const subscribeBtn = document.getElementById("subscribeBtn");
-  const priceId = "price_1SQwKqRQcEP77lM7mAFxdp6T"; // ✅ LIVE price ID
-  subscribeBtn.disabled = true;
-  subscribeBtn.textContent = "Redirecting to Checkout...";
-  subscribeBtn.style.opacity = "0.6";
-
-  try {
-    const response = await fetch(`${window.API_BASE}/api/create-checkout-session`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user_id: user.id, price_id: priceId }),
-    });
-
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-    const data = await response.json();
-    if (data?.url) {
-      console.log("Redirecting to Stripe Checkout");
-      window.location.href = data.url;
-    } else {
-      alert("⚠️ Could not start checkout. Please try again later.");
-    }
-  } catch (err) {
-    console.error("❌ Checkout error:", err);
-    alert("⚠️ Error connecting to server. Please try again in a few seconds.");
-  } finally {
-    subscribeBtn.disabled = false;
-    subscribeBtn.textContent = "Continue to checkout";
-    subscribeBtn.style.opacity = "1";
-  }
-});
-
-
-
-// ===================================================
 // 🛑 Cancel Subscription (End at Period End)
 // ===================================================
 document.getElementById("cancel-subscription-btn")?.addEventListener("click", async () => {
@@ -2162,37 +2152,8 @@ case "canceled": {
   }
 
 
-  if (lastPayment) {
-
-    const lastPayDate =
-      new Date(lastPayment);
-
-    const today =
-      new Date();
-
-    const diffDays =
-      Math.floor(
-        (today - lastPayDate) /
-        (1000 * 60 * 60 * 24)
-      );
-
-
-    if (diffDays < 31) {
-
-      if (accessEl) {
-        accessEl.style.display =
-          "block";
-
-        accessEl.textContent =
-          `Access ended recently (${31 - diffDays} days until renewal eligible)`;
-      }
-
-      showSubscribe = false;
-    }
-
-  }
-
-
+  // R44: current access and Stripe status determine eligibility.
+  if (hasAccess) showSubscribe=false;
   if (
     showSubscribe &&
     subscribeBtn
@@ -9746,7 +9707,7 @@ const r41 = (() => {
   }finally{block(false)}
  });
  function draw(msg,label,fn){
-  clearTimeout(expiryTimer);banner.hidden=!msg;banner.replaceChildren();
+  clearTimeout(expiryTimer);delete banner.dataset.phase;banner.hidden=!msg;banner.replaceChildren();
   if(!msg)return;
   const copy=document.createElement('span');copy.textContent=msg;banner.append(copy);
   if(label){
@@ -9797,13 +9758,26 @@ const r41 = (() => {
    if(!result){retry();return}
    const plans=()=>document.querySelector('#rail [data-go="account"]')?.click();
    if(window.hasPremiumAccess)return draw('');
-   if(window.hasActiveFreePass){
-    const end=new Date(window.freePassExpiresAt);
-    const until=end.toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'});
-    draw((window.freePassSport==='all_access'?'All sports':'Free pass')+' · Active until '+until+' CT. Ends automatically.','Premium · $9.99/mo',e=>{plans();banner.querySelector('button').disabled=false});
-    expiryTimer=setTimeout(()=>{if(current())start(s)},Math.max(2000,end-Date.now()+1000));return
+   if(window.hasActiveFreePass||window.freePassUsed){
+    const end=Date.parse(window.freePassExpiresAt);
+    const active=window.hasActiveFreePass&&Number.isFinite(end);
+    draw('');
+    banner.hidden=false;
+    const copy=document.createElement('div'),title=document.createElement('strong'),terms=document.createElement('small'),btn=document.createElement('button');
+    copy.append(title,terms);banner.append(copy,btn);
+    btn.type='button';btn.className='bt44buy';btn.textContent='Continue to Stripe →';btn.onclick=bt44Checkout;
+    terms.textContent='Premium renews at $9.99/month until canceled. Card required. Optional code BETTHAT gives eligible customers the first month free. Check for $0 due after applying.';
+    function update(){
+     if(!current()||!title.isConnected)return;
+     const left=active?end-Date.now():0;
+     const mins=Math.ceil(left/60000);
+     banner.dataset.phase=left<=0?'ended':left<=14400000?'soon':'active';
+     title.textContent=left<=0?'Your free trial has ended':(left<=14400000?'Trial ends in ':'Free trial · ')+(mins>=60?Math.floor(mins/60)+'h ':'')+(mins%60)+'m'+(left<=14400000?'':' remaining');
+     if(left>0)expiryTimer=setTimeout(update,Math.min(left+50,30000));
+     else if(active){window.hasActiveFreePass=false;updateMlbFreePassUI();if(!pending)start(s)}
+    }
+    update();return
    }
-   if(window.freePassUsed)return draw('Your trial has ended.','View membership',()=>{plans();banner.querySelector('button').disabled=false});
    if(manual||!u.email_confirmed_at||result.last_payment_date||result.stripe_subscription_id||result.subscription_status!=='inactive')return draw('Review your access in My Account.','My Account',()=>{plans();banner.querySelector('button').disabled=false});
    draw('Your one-time 24-hour trial is ready. No card required.','Start free trial',()=>start(s,true))
   }

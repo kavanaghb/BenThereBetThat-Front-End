@@ -611,6 +611,15 @@ body:has(#publicLanding:not([style*="display: none"]):not([style*="display:none"
 }
 @media(max-width:380px){#bt29 .brand svg,#bt29 .switch svg{display:none}#bt29 .price{padding:17px}#bt29 .meta{font-size:13px}}
 </style>
+
+<style>
+#main-content #r41trial[data-phase] strong{display:block;font-size:17px;line-height:1.35}
+#main-content #r41trial[data-phase] small{display:block;font:500 13px/1.5 system-ui;color:inherit;max-width:680px;margin-top:4px}
+#main-content #r41trial[data-phase=soon]{background:#fff5d9;color:#704405;border-color:#edcd75}
+#main-content #r41trial[data-phase=ended]{background:#fff0ed;color:#842c23;border-color:#f4c4bf}
+#main-content #r41trial .bt44buy{min-height:46px;background:#214cc1;color:white;white-space:nowrap}
+@media(max-width:700px){#main-content #r41trial[data-phase]{align-items:stretch;flex-direction:column;text-align:left}#main-content #r41trial .bt44buy{width:100%}}
+</style>
 </head>
 
 
@@ -1303,7 +1312,7 @@ Look for <strong>Confirm Your Signup</strong> at <strong id="r41address"></stron
         </div>
 
         <div class="free-pass-promo-line">
-          Enter <strong>BETTHAT</strong> at checkout for your first month free. Card required. Premium automatically renews at $9.99/month unless you cancel before renewal. Check that the total due today is $0 before subscribing.
+          Optional code <strong>BETTHAT</strong> gives eligible customers their first month free. Card required. Premium automatically renews at $9.99/month unless you cancel before renewal. If using the offer, verify $0 due today before subscribing.
         </div>
 
         <div
@@ -1340,7 +1349,7 @@ Look for <strong>Confirm Your Signup</strong> at <strong id="r41address"></stron
   <button id="subscribeBtn" class="primary-btn" style="display:none;">
     Continue to checkout
   </button>
-  <p id="btbtCheckoutTerms" class="btbt-offer">Enter <strong>BETTHAT</strong> at checkout for your first month free. Card required. Premium automatically renews at $9.99/month unless you cancel before renewal. Check that the total due today is $0 before subscribing.</p>
+  <p id="btbtCheckoutTerms" class="btbt-offer">Optional code <strong>BETTHAT</strong> gives eligible customers their first month free. Card required. Premium automatically renews at $9.99/month unless you cancel before renewal. If using the offer, verify $0 due today before subscribing.</p>
 
   <!-- ===================================================
        One-time 24-hour trial
@@ -1873,7 +1882,7 @@ Example: 2-Pick paying 3× ⇒ (1/3)^(1/2) ≈ 0.577 → 57.7 %.
   =============================== -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="script.js?v=BTBT-R41"></script>
+<script src="script.js?v=BTBT-R44"></script>
 <script>
 (() => {
  const ok=window.BTBoard?.version==='R19';
