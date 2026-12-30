@@ -15539,6 +15539,268 @@ function offer(r,k){
  const p=valid&&['over','under'].includes(side)?pct(s.probability):null;
  return {col,line,side,p,s:valid?s:null};
 }
+// R46A · The Prop Report. Use an isolated snapshot of the open slip.
+const snap46=new WeakMap();
+function capture46(p,row,col){
+ const m=modelFor(row,col,p.line,p.outcome,p.sport);
+ const team=row.BTBTPlayerTeam||row.player_team||row.PlayerTeam||row.Team||row.team||'';
+ snap46.set(p,{team,model:m.model,projection:m.projection});
+ return p;
+}
+(function(){
+ const dialog=$('bt46'),image=$('bt46image'),save=$('bt46download'),share=$('bt46share'),copy=$('bt46copy'),status=$('bt46status');
+ const leagues={basketball_nba:'NBA',basketball_wnba:'WNBA',basketball_ncaab:'NCAAB',americanfootball_nfl:'NFL',americanfootball_ncaaf:'NCAAF',baseball_mlb:'MLB',icehockey_nhl:'NHL',mma_mixed_martial_arts:'MMA'};
+ const league=p=>leagues[p.sport]||String(p.sport||'Sport').split('_').pop().toUpperCase();
+ const stat=p=>({player_points_rebounds_assists:'PTS + REB + AST',player_points_rebounds:'PTS + REB',player_points_assists:'PTS + AST',player_rebounds_assists:'REB + AST',player_pass_rush_yds:'pass + rush yds',player_rush_reception_yds:'rush + rec yds',batter_hits_runs_rbis:'hits + runs + RBI'}[p.market]||String(propTitle(p.sport,p.market)).replace(/^Player /i,'').toLowerCase());
+ const desc46=p=>p.outcome[0].toUpperCase()+p.outcome.slice(1)+' '+p.line+' '+stat(p);
+ const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'});
+ function date46(d){const f=day.formatToParts(d);return ['year','month','day'].map(type=>f.find(x=>x.type===type).value).join('-')}
+ const deadline=(promise,ms)=>new Promise(resolve=>{
+   const t=setTimeout(()=>resolve(null),ms);
+   Promise.resolve(promise).then(v=>{clearTimeout(t);resolve(v)},()=>{clearTimeout(t);resolve(null)});
+ });
+ async function readHistory(p,token,signal){
+   const params=new URLSearchParams({player:p.player,market:p.market});
+   let path;
+   switch(p.sport){
+    case 'basketball_nba':
+      path='/api/nba/player-history';
+      if(Number.isFinite(p.start))params.set('before',new Date(p.start*1000).toISOString());
+      break;
+    case 'americanfootball_nfl':path='/api/nfl/advanced-history';break;
+    case 'basketball_ncaab':
+    case 'americanfootball_ncaaf':path='/api/college/research';params.set('sport',p.sport);break;
+    case 'basketball_wnba':
+    case 'baseball_mlb':
+      path='/api/prop-report/history';params.set('sport',p.sport);
+      params.set('before',Number.isFinite(p.start)?date46(new Date(p.start*1000)):p.game_date||date46(new Date()));break;
+    default:return [];
+   }
+   if(!token)return [];
+   const response=await fetch(root.API_BASE+path+'?'+params,{signal,headers:{Authorization:'Bearer '+token}});
+   if(!response.ok)return [];
+   const d=await response.json();
+   let games=d.game_log;
+   if(path==='/api/college/research'){
+     const key=x=>norm(x).normalize('NFD').replace(/[^a-z0-9]/g,'');
+     const ids=new Set();
+     const labels=p.teams.map(key);
+     for(const t of d.teams||[]){
+       if([t.team,...(t.aliases||[])].some(n=>labels.includes(key(n))))ids.add(key(t.team));
+     }
+     games=(d.games||[]).filter(g=>ids.has(key(g.team))||labels.includes(key(g.team)));
+     if(new Set(games.map(g=>g.id)).size!==1||new Set(games.map(g=>g.team)).size!==1)return [];
+   }
+   return (games||[]).slice(0,10).map(g=>num(g.value)).filter(Number.isFinite).reverse();
+ }
+ async function logo46(team){
+   const url=getTeamLogoUrl(team);
+   if(!url||!/^https:\/\//i.test(url))return null;
+   const im=new Image();im.crossOrigin='anonymous';im.referrerPolicy='no-referrer';im.src=url;
+   await im.decode();
+   return im.naturalWidth?im:null;
+ }
+ async function enrich(p,token,signal){
+   const imgs=Promise.all(p.teams.slice(0,2).map(team=>deadline(logo46(team),1800)));
+   const log=deadline(readHistory(p,token,signal),5600);
+   if(p.sport==='basketball_nba'&&p.start>Date.now()/1000&&p.line>0&&!p.changed&&token){
+     const q={player:p.player,market:p.market,line:p.line,event:p.event,start:new Date(p.start*1000).toISOString()};
+     const r=await deadline(benEstimate(board||{},q),5600);
+     if(r?.r27?.status==='ok'){
+       p.model=num(r.r27[p.outcome]);p.projection=num(r.r27.projection);
+     }
+   }
+   p.values=(await log)||[];
+   p.images=(await imgs).filter(Boolean);
+   return p;
+ }
+ function paint(picks,when,page,total){
+   const n=picks.length,compact=n>3,step=compact?169:203;
+   const H=900+Math.max(0,n*step-609);
+   const canvas=D.createElement('canvas');canvas.width=1080;canvas.height=Math.round(H*1.5);
+   const c=canvas.getContext('2d');c.scale(1.5,1.5);
+   const mint='#76efc6',gray='#bed1ed',white='#ffffff',navy='#102549';
+   function box(x,y,w,h,color,r=0){
+     c.fillStyle=color;c.beginPath();
+     if(c.roundRect)c.roundRect(x,y,w,h,r);else c.rect(x,y,w,h);
+     c.fill();
+   }
+   function txt(x,y,val,size,color=white,bold=700,align='left',width=640){
+     c.fillStyle=color;c.textAlign=align;
+     const str=String(val);
+     do{c.font=bold+' '+size+'px Arial, sans-serif';size--}while(size>15&&c.measureText(str).width>width);
+     c.fillText(str,x,y,width);
+   }
+   const bg=c.createLinearGradient(0,0,720,H);bg.addColorStop(0,'#193d77');bg.addColorStop(.56,'#0c1e3c');bg.addColorStop(1,'#061427');box(0,0,720,H,bg);
+   for(let i=0;i<3;i++)box(36+i*10,42-i*7,7,10+i*7,mint,2);
+   txt(76,52,'Ben There Bet That!',23);
+   const sports=[...new Set(picks.map(league))];
+   txt(684,52,sports.join(' + '),20,mint,700,'right',340);
+   box(36,73,648,1,'#45618b');
+   txt(36,119,'The Prop Report',52,white,700,'left',460);
+   txt(684,116,platformNames[picks[0].platform]||picks[0].platform,23,mint,700,'right',180);
+   const stamp=when.toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+   txt(38,151,n+' selection'+(n===1?'':'s')+(total>1?'   •   Page '+page+'/'+total:''),19,gray);
+   txt(683,151,stamp+' CT',19,gray,500,'right',360);
+   // R46A1 · independently color the two displayed estimates at the selected line.
+   function color(v){
+     if(v==null)return '#9db2ce';
+     const shown=+v.toFixed(1);
+     return shown>=55?'#62f2be':shown>=52?'#b5f3bf':shown>=48?white:'#ffac9c';
+   }
+   function graph(p,x,y,w,h){
+     const a=p.values,lo=Math.min(0,p.line,...a),hi=Math.max(0,p.line,...a);
+     const pos=v=>y-(v-lo)*h/Math.max(1,hi-lo);
+     const gap=w/Math.max(a.length,6),size=n===1?19:16;
+     c.font='700 '+size+'px Arial, sans-serif';
+     const labels=!compact&&a.every(v=>c.measureText(String(v)).width<=gap-3);
+     const bars=a.map((v,i)=>{
+       const left=x+(w-a.length*gap)/2+i*gap;
+       const hit=p.outcome==='over'?v>p.line:v<p.line;
+       const top=Math.min(pos(v),pos(0)),height=Math.max(2,Math.abs(pos(0)-pos(v)));
+       box(left+gap*.08,top,gap*.84,height,v===p.line?'#ffcc75':hit?mint:'#819bbc',3);
+       return {v,center:left+gap/2,top};
+     });
+     c.save();c.strokeStyle='#fff';c.lineWidth=1.5;c.setLineDash([5,4]);c.beginPath();c.moveTo(x,pos(p.line));c.lineTo(x+w,pos(p.line));c.stroke();c.restore();
+     if(labels)for(const b of bars){
+       c.save();c.textAlign='center';c.lineWidth=3;c.lineJoin='round';c.strokeStyle='#16345d';
+       c.strokeText(String(b.v),b.center,b.top-4);
+       txt(b.center,b.top-4,b.v,size,white,700,'center',gap-2);c.restore();
+     }
+   }
+   const extra=n<3?(609-step*n)/n:0;
+   let missing=0,omitted=0,staleCount=0;
+   const times=[],now=when.getTime()/1000;
+   picks.forEach((p,i)=>{
+     const y=166+i*(step+extra),h=step+extra-10;
+     const a=p.values,hits=a.filter(v=>p.outcome==='over'?v>p.line:v<p.line).length,push=a.filter(v=>v===p.line).length;
+     const live=!p.changed&&Number.isFinite(p.start)&&p.start>now;
+     const quoted=live&&p.eventId&&Number.isFinite(p.stamp)&&p.stamp>0&&p.stamp<=now+5;
+     const vegas=quoted?pct(p.p):null;
+     const stale=vegas!=null&&(p.stale||now-p.stamp>=60);
+     if(vegas!=null)times.push(p.stamp);else omitted++;
+     if(stale)staleCount++;
+     if(!a.length)missing++;
+     const model=live&&Number.isFinite(p.model)&&p.model>=0&&p.model<=100?p.model:null;
+     const projection=live&&Number.isFinite(p.projection)?Number(p.projection.toFixed(2)):null;
+     const average=a.length?(a.reduce((s,v)=>s+v,0)/a.length).toFixed(1):null;
+     box(36,y,648,h,'#16345d',18);
+     const single=n===1,at=compact?24:26;
+     const edge=single||!a.length?659:390;
+     const icons=p.images;
+     let titleX=55;
+     if(icons.length===2){
+       for(const im of icons){box(titleX,y+at-19,25,25,'#eff5ff',13);c.drawImage(im,titleX+2,y+at-17,21,21);titleX+=29}
+     }
+     const title=(sports.length===1?'':league(p)+' · ')+(p.event||league(p));
+     const record=hits+' / '+a.length+' hits'+(push?' · '+push+'P':'');
+     const topEnd=single||!a.length?663:push?488:532;
+     txt(titleX,y+at,title,19,gray,600,'left',topEnd-titleX);
+     txt(55,y+(compact?59:71),p.player,single?43:32,white,700,'left',edge-55);
+     txt(55,y+(compact?91:109),desc46(p),single?32:26,mint,700,'left',edge-55);
+     const lineY=y+h-(compact?56:65);
+     if(a.length){
+       if(single){
+         txt(55,y+181,record,29);
+         txt(661,y+181,'Last '+a.length+' games',22,gray,500,'right');
+         graph(p,55,lineY-66,606,Math.max(100,lineY-310-y));
+         txt(55,lineY-29,'Oldest',17,gray);txt(661,lineY-29,'Latest',17,gray,500,'right');
+       }else{
+         txt(662,y+at,record,21,white,700,'right',655-topEnd);
+         graph(p,405,lineY-8,257,lineY-y-(compact?42:56));
+       }
+     }else if(single){
+       txt(55,y+218,'Matchup',21,gray);
+       txt(55,y+263,p.event,31,white,700,'left',592);
+       txt(55,y+328,'Historical chart unavailable for this prop.',21,gray);
+     }
+     if(n===2)txt(55,y+154,p.game_date?'Game date · '+p.game_date:'',19,gray,500,'left',325);
+     box(55,lineY,608,1,'#44638b');
+     const fields=[['Ben’s Model',model],['Vegas no-vig'+(stale?'*':''),vegas],['Projection',projection],[a.length?'L'+a.length+' avg':'L10 avg',average]];
+     fields.forEach(([label,v],j)=>{
+       const x=[55,220,390,549][j];
+       txt(x,lineY+(compact?21:23),label,18,j===1&&stale?'#ffda8a':gray,500,'left',j===3?114:150);
+       txt(x,lineY+(compact?47:54),v==null?'—':j<2?fmt(v):v,j<2?28:24,v==null||j<2?color(v):white);
+     });
+   });
+   const qtime=s=>new Date(s*1000).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+   const quote=times.length?(times.length===1||Math.min(...times)===Math.max(...times)?'Vegas odds ':'Oldest Vegas odds ')+qtime(Math.min(...times))+' CT':'Vegas odds unavailable';
+   box(36,H-125,648,1,'#405575');
+   txt(36,H-100,quote+(staleCount?'   •   * Stale odds. Refresh before use.':''),18,staleCount?'#ffda8a':gray,500,'left',648);
+   txt(36,H-52,'BenThereBetThat.com',27,mint,700,'left',321);
+   txt(684,H-65,'24-HOUR FREE TRIAL',21,white,700,'right',313);
+   txt(684,H-42,'NO CREDIT CARD REQUIRED',16,mint,700,'right',313);
+   txt(36,H-13,'Past results only. Mint = hit, blue = miss, gold = push. Verify lines.',17,gray,500,'left',648);
+   return {canvas,missing,omitted,staleCount};
+ }
+ let active,blob,url,file,snapshot=[],page=0;
+ function clean(){
+   active?.abort();active=null;
+   if(url)URL.revokeObjectURL(url);
+   blob=url=file=null;
+   image.removeAttribute('src');save.removeAttribute('href');
+   for(const control of [image,share,copy,save,$('bt46prev'),$('bt46next')])control.hidden=true;
+ }
+ async function render46(index){
+   clean();page=index;
+   const job=active=new AbortController(),total=Math.ceil(snapshot.length/6);
+   const part=snapshot.slice(index*6,index*6+6);
+   status.textContent='Preparing '+part.length+' selection'+(part.length===1?'':'s')+'…';
+   try{
+     const token=await deadline((async()=> (await (root.supabaseClient||root.supabase).auth.getSession()).data?.session?.access_token)(),2200);
+     if(job!==active)return;
+     const picks=await Promise.all(part.map(p=>enrich({...p},token,job.signal)));
+     if(job!==active)return;
+     const when=new Date();
+     const {canvas,missing,omitted,staleCount}=paint(picks,when,index+1,total);
+     const png=await new Promise(done=>canvas.toBlob(done,'image/png'));
+     if(job!==active)return;
+     if(!png)throw Error('Cannot encode image');
+     blob=png;url=URL.createObjectURL(blob);
+     const name='The-Prop-Report-'+date46(when)+(total>1?'-'+(index+1):'')+'.png';
+     image.alt=picks.map(p=>p.player+' '+desc46(p)).join(', ');
+     image.src=url;image.hidden=false;save.href=url;save.download=name;save.hidden=false;
+     if(typeof File==='function'&&navigator.share&&navigator.canShare){
+       try{file=new File([png],name,{type:'image/png'});share.hidden=!navigator.canShare({files:[file]})}catch{}
+     }
+     copy.hidden=!(root.isSecureContext&&root.ClipboardItem&&navigator.clipboard?.write);
+     $('bt46prev').hidden=index===0;$('bt46next').hidden=index===total-1;
+     status.textContent=[total>1?'Page '+(index+1)+' of '+total+'. Save each page separately.':'',missing?'History unavailable for '+missing+' of '+part.length+'.':'',staleCount?'* Stale Vegas odds shown at the saved line. Refresh to update.':'',omitted?'Unverified Vegas estimates omitted.':'',!missing&&!omitted&&!staleCount?'Ready to share. Wager and payout are private.':''].filter(Boolean).join(' ');
+     dialog.scrollTop=0;
+   }catch(err){if(job===active)status.textContent='Could not create the PNG. Close and try again.'}
+ }
+ function open46(){
+   const picks=[...root.pickTracker.selections.values()];
+   if(!picks.length)return;
+   if(!dialog.open)dialog.showModal();
+   clean();
+   if(picks.some(p=>!p.player||!p.market||!Number.isFinite(num(p.line))||!['over','under'].includes(norm(p.outcome))||p.platform!==picks[0].platform)){
+    status.textContent='Choose player props with a line and side on one platform.';return;
+   }
+   snapshot=picks.map(p=>{
+     const event=String(p.event||'').trim();
+     return {player:String(p.player),sport:p.sport,platform:p.platform,event,teams:event.split(/\s+(?:vs\.?|@|at)\s+/i).filter(Boolean),
+       line:num(p.line),market:p.market,outcome:norm(p.outcome),p:num(p.p),eventId:p.eventId,
+       stamp:p.stamp,start:p.start,changed:p.changed,stale:p.stale,game_date:p.game_date,...snap46.get(p)};
+   });
+   render46(0);
+ }
+ $('bt46open').onclick=$('bt46review').onclick=open46;
+ $('bt46prev').onclick=()=>render46(page-1);$('bt46next').onclick=()=>render46(page+1);
+ $('bt46close').onclick=()=>dialog.close();
+ dialog.onclose=()=>{if(!dialog.open){clean();snapshot=[]}};
+ share.onclick=async()=>{
+   if(!file)return;
+   try{await navigator.share({files:[file],title:'The Prop Report'})}
+   catch(e){if(e.name!=='AbortError')status.textContent='Use Save PNG to share this image.'}
+ };
+ copy.onclick=async()=>{
+   if(!blob)return;
+   try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);status.textContent='Image copied.'}
+   catch{status.textContent='Clipboard access unavailable. Use Save PNG.'}
+ };
+})();
+
 function trackerPick(r,k){
  const {line,side,p,s}=offer(r,k);
  if(line===null)return null;
@@ -15549,7 +15811,7 @@ function trackerPick(r,k){
  const stamp=num(r.OddsFetchedAt);
  const eventId=String(r.event_id??'');
  const event=board?.starts.get(eventId)??Date.parse(r.commence_time)/1000;
- return {sport:board?.sport||r.sport||(typeof selectedSport==='string'?selectedSport:''),game_date:board?.date||(typeof dateInput!=='undefined'?dateInput?.value:null),player:r.Description,event:r.Event,market:r.Market,platform:k,line,outcome,eventId,stamp,start:event,stale:r.OddsStale===true,p:s&&outcome===side?p:null};
+ return capture46({sport:board?.sport||r.sport||(typeof selectedSport==='string'?selectedSport:''),game_date:board?.date||(typeof dateInput!=='undefined'?dateInput?.value:null),player:r.Description,event:r.Event,market:r.Market,platform:k,line,outcome,eventId,stamp,start:event,stale:r.OddsStale===true,p:s&&outcome===side?p:null},r,fields[k][0]);
 }
 function trackerStatus(p,now){
  if(p.changed)return 'Line or side changed';
@@ -15620,6 +15882,7 @@ function refreshTrackerOdds(){
    const n=updated.get(key);
    if(n&&n.eventId===p.eventId){
      Object.assign(p,{p:n.p,stamp:n.stamp,start:n.start,stale:n.stale,changed:false});
+     snap46.set(p,snap46.get(n));
    }else if(p.eventId&&seen.has(identity(p.eventId,p.market,p.player))){
      p.p=null;p.changed=true;
    }
@@ -15904,6 +16167,381 @@ function benDetails(row){
 }
 
 
+async function fetch45c(sport,signal,row){
+ const client=root.supabaseClient||root.supabase;
+ const token=(await client.auth.getSession()).data?.session?.access_token;
+ if(!token||signal.aborted)throw Error('Session required');
+ const params=new URLSearchParams({sport});
+ if(row){params.set('player',row.Description);params.set('market',row.Market)}
+ const r=await fetch(root.API_BASE+'/api/college/research?'+params,{signal,headers:{Authorization:'Bearer '+token}});
+ if(!r.ok)throw Error('Research '+r.status);
+ return await r.json();
+}
+function compare45c(data,bb,a,b){
+ const box=el('div','','match45c');
+ const metrics=bb?[['Torvik','rank'],['Offense','off','ao'],['Defense','def','ad'],['Pace','pace','tempo']]:
+ [['SP+','rank'],['SP+ offense','off'],['SP+ defense','def'],['Pass offense','passOff','passY'],['Pass defense','passDef','passA'],['Rush offense','rushOff','rushY'],['Rush defense','rushDef','rushA']];
+ const tr=(x,y,z)=>{const row=el('div');for(const v of [x,y,z])row.append(el('span',v));box.append(row)};
+ tr('Team',a.team,b.team);
+ for(const [label,key,extra] of metrics){
+   const show=t=>t[key]==null?'—':'#'+t[key]+(extra&&t[extra]!=null?' · '+Number(t[extra]).toFixed(1):'');
+   tr(label,show(a),show(b));
+ }
+ box.append(el('small',(bb?'Adjusted points per 100 possessions and tempo. Faster teams rank higher for pace.':'Yards per game gained or allowed. SP+ ranks shown separately.')+' '+data.teams.length+' teams · '+data.ratings_day));
+ return box;
+}
+for(const sport of ['basketball_ncaab','americanfootball_ncaaf']){
+ const host=$(sport+'Markets');if(!host)continue;
+ const bb=sport==='basketball_ncaab',drawer=el('details','','drawer45c'),body=el('div');
+ drawer.append(el('summary','Compare college '+(bb?'basketball':'football')+' teams'),body);
+ host.prepend(drawer);
+ let request;
+ drawer.ontoggle=async()=>{
+  request?.abort();body.replaceChildren();if(!drawer.open)return;
+  const active=request=new AbortController();
+  const timer=setTimeout(()=>active.abort(),8000);
+  body.textContent='Loading team ratings…';
+  try{
+   const data=await fetch45c(sport,active.signal);
+   if(active!==request||!drawer.open)return;
+   if(data.teams.length<2){body.textContent='A complete ratings update is unavailable.';return}
+   const choices=el('div','','choices45c'),output=el('div');
+   const pair=['Team 1','Team 2'].map(title=>{
+    const s=el('select');s.setAttribute('aria-label',title);
+    s.add(new Option(title,''));
+    data.teams.forEach((t,i)=>s.add(new Option(t.team,String(i))));
+    choices.append(s);return s;
+   });
+   choices.onchange=()=>{
+    const [a,b]=pair.map(s=>data.teams[s.value]);
+    output.replaceChildren();
+    if(a&&b&&a!==b)output.append(compare45c(data,bb,a,b));
+    else output.textContent='Choose two different teams.';
+   };
+   body.replaceChildren(choices,output);
+   output.textContent='Compare ratings even when no props are listed.';
+  }catch(e){if(active===request&&drawer.open)body.textContent='Ratings unavailable. Close and reopen to retry.'}
+  finally{clearTimeout(timer)}
+ };
+}
+let research45c;
+function start45c(sport,row,line,side){
+ if(!['basketball_ncaab','americanfootball_ncaaf'].includes(sport))return;
+ research45c?.abort();
+ const active=research45c=new AbortController();
+ const card=el('div');card.id='research45c';
+ const title=el('strong',sport==='americanfootball_ncaaf'?'College football research':'College basketball research');
+ const msg=el('div','Loading matchup…');
+ card.append(title,msg);$('formMarkets').after(card);
+ const timer=setTimeout(()=>active.abort(),8000);
+ if(!['over','under'].includes(side)||line===null)$('profileStatus').textContent='';
+ fetch45c(sport,active.signal,line===null?null:row).then(data=>{
+  if(active!==research45c||!card.isConnected||active.signal.aborted)return;
+  college45c(data,sport,row,line,side,card,msg);
+ }).catch(e=>{
+  if(active!==research45c||!card.isConnected)return;
+  msg.textContent=active.signal.aborted?'Research timed out.':e.message==='Research 404'?'Research endpoint missing. Check the R45C backend.':e.message==='Research 403'?'This sport requires access.':'Research unavailable. '+e.message;
+  const retry=btn('Retry',()=>{card.remove();start45c(sport,row,line,side)});
+  card.append(retry);
+ }).finally(()=>clearTimeout(timer));
+}
+function college45c(data,sport,row,line,side,card,msg){
+ const bb=sport==='basketball_ncaab';
+ const key=x=>norm(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+ const aliases=new Map();
+ for(const t of data.teams)for(const name of [t.team,...(t.aliases||[])]){
+  const k=key(name);if(k)aliases.set(k,aliases.has(k)&&aliases.get(k)!==t?null:t);
+ }
+ function lookup(x){return aliases.get(key(x))}
+ function same(a,b){return !!key(a)&&(key(a)===key(b)||!!lookup(a)&&lookup(a)===lookup(b))}
+ const pair=row.away_team&&row.home_team?[row.away_team,row.home_team]:String(row.Event||row.event_title||'').split(/\s+(?:vs\.?|@|at)\s+/i);
+ const explicit=row.BTBTPlayerTeam||row.Team||row.team||row.PlayerTeam||row.player_team;
+ const labels=pair.length===2?pair:[explicit].filter(Boolean);
+ const sides=labels.map(lookup);
+ if(sides.length===2&&sides.every(Boolean)&&sides[0]!==sides[1]){
+  const d=el('details');d.append(el('summary','Team matchup'),compare45c(data,bb,...sides));card.append(d);
+ }
+ if(line===null){msg.textContent='No platform line available for this prop.';return}
+ let games=data.games.filter(g=>labels.some(t=>same(t,g.team)));
+ if(explicit&&games.some(g=>same(g.team,explicit)))games=games.filter(g=>same(g.team,explicit));
+ if(!games.length){
+  msg.textContent=(data.games.length?'Player team could not be verified for this matchup.':'No matching player logs this season.')+' Feed through '+(data.through||'unknown')+'.';
+  return;
+ }
+ if(new Set(games.map(g=>g.id)).size!==1||new Set(games.map(g=>g.team)).size!==1){
+  msg.textContent='Multiple players or teams match. History withheld.';return;
+ }
+ const team=games[0].team;
+ msg.textContent=games.length+' games · '+team+' · Latest '+games[0].date;
+ if(!['over','under'].includes(side)){
+  msg.textContent+=' · Choose a side to explore. No pick selected.';
+  for(const choice of ['over','under']){
+   const b=btn('Explore '+choice,()=>{
+    card.replaceChildren(card.firstChild,msg);
+    $('formCaption').hidden=false;
+    college45c(data,sport,row,line,choice,card,msg);
+    msg.textContent+=' · Research only';
+   });card.append(b);
+  }
+  return;
+ }
+ const panel=el('div');panel.id='college45c';
+ const tools=el('div','','tools45'),details=el('details'),summary=el('summary','Filter games'),grid=el('div','','grid45');
+ const select=(parent,title,opts)=>{
+  const l=el('label',title),s=el('select');
+  opts.forEach(([v,t])=>s.add(new Option(t,String(v))));l.append(s);parent.append(l);return s;
+ };
+ const sample=select(tools,'Sample',[[3,'Last 3'],[5,'Last 5'],[10,'Last 10'],[0,'Season']]);sample.value='10';
+ const slider=el('input'),wrap=el('label','Explore line'),reset=el('button','Reset');
+ slider.type='range';slider.step='0.5';slider.min=Math.floor(Math.min(0,line,...games.map(g=>g.value)));slider.max=Math.ceil(Math.max(line+5,...games.map(g=>g.value))+1);slider.value=line;
+ wrap.append(slider);reset.type='button';tools.append(wrap,reset);
+ const fine=el('div','','fine45'),down=el('button','− 0.5'),up=el('button','+ 0.5'),readout=el('span');
+ down.type=up.type='button';fine.append(down,readout,up);
+ panel.append(tools,fine,details);details.append(summary,grid);
+ const mode=bb?select(grid,'Minutes',[['','Any minutes'],[10,'10+'],[15,'15+'],[20,'20+'],[25,'25+'],[30,'30+']]):
+ select(grid,'Location',[['','All venues'],['home','Home'],['away','Away'],['neutral','Neutral']]);
+ const basis=bb?null:select(grid,'Defense type',[['passDef','Pass yards'],['rushDef','Rush yards'],['def','SP+ defense']]);
+ const initial=bb?'def':row.Market.includes('kicking')?'def':row.Market.startsWith('player_rush')?'rushDef':'passDef';
+ if(basis)basis.value=initial;
+ const tier=select(grid,'Current defense',[['','Any rank'],[1,'Top 25'],[2,bb?'26–100':'26–75'],[3,bb?'101+':'76+']]);
+ tier.disabled=!data.teams.length;
+ details.append(el('div','Window first. Uses current opponent ranks, not game-day ranks. Unranked opponents are excluded from ranked splits.','note45'));
+ const footer=el('div','','note45'),stats=el('div','','note45');panel.append(stats,footer);
+ const mean=(a,k)=>{const vals=a.filter(g=>g[k]!=null);return vals.length?(vals.reduce((s,g)=>s+Number(g[k]),0)/vals.length).toFixed(1):'—'};
+ function refresh(){
+  const v=Number(slider.value),field=basis?.value||'def',rank=g=>lookup(g.opponent)?.[field];
+  const base=games.slice(0,Number(sample.value)||games.length);
+  const a=base.filter(g=>{
+    const r=rank(g);
+    return (!mode.value||(bb?g.minutes>=Number(mode.value):g.venue===mode.value))&&
+      (!tier.value||(r!=null&&(r<=25?1:r<=(bb?100:75)?2:3)===Number(tier.value)));
+  });
+  const label=side.toUpperCase()+' '+v;
+  readout.textContent=label;down.disabled=v<=Number(slider.min);up.disabled=v>=Number(slider.max);
+  $('formLine').textContent=(v!==line?'Explore · ':'')+label;
+  $('formPlot').setAttribute('aria-label',propTitle(sport,row.Market)+' · '+label);
+  drawForm(a.slice(0,10),v,side);
+  const outcomes=a.map(g=>summarize([g],v,side).games[0].result);
+  const hits=outcomes.filter(x=>x==='hit').length,push=outcomes.filter(x=>x==='push').length,total=a.length-push;
+  $('formHits').textContent=total?hits+'/'+total+' hits · '+(100*hits/total).toFixed(1)+'%':a.length?'Pushes only':'No matches';
+  $('formCaption').textContent=a.length?a.length+' games · Avg '+mean(a,'value')+' · '+push+' pushes excluded'+(total<5?' · Small sample':''):'No games match. Widen the sample or reset.';
+  summary.textContent='Filter games'+(mode.value||tier.value?' · Active':'');
+  const fields=bb?[['MIN','minutes'],['PTS','points'],['REB','rebounds'],['AST','assists'],['3PM','threes']]:
+   row.Market.includes('kicking')?[['Kick pts','kicking_points']]:row.Market.startsWith('player_pass')?[['Att','passing_attempts'],['Pass yd','passing_yards'],['Rush yd','rushing_yards']]:[['Carries','carries'],['Rush yd','rushing_yards'],['Rec','receptions'],['Rec yd','receiving_yards']];
+  stats.textContent=a.length?'Per game · '+fields.map(([l,k])=>l+' '+mean(a,k)).join(' · '):'';
+  footer.textContent=(v!==line?'Model and tracker stay at '+side.toUpperCase()+' '+line+'. ':'')+(a.length>10?'Chart shows the latest 10 matches. ':'')+team+' · Latest player game '+games[0].date+' · Feed through '+data.through+(data.ratings_day?' · Ranks as of '+data.ratings_day:'');
+  $('edgeGameLogChart').textContent=propTitle(sport,row.Market)+' · '+label+' · Current defense ranks';
+  const log=$('edgeGameLogTable');log.replaceChildren();
+  const tr=(...cells)=>{const r=el('tr');cells.forEach(c=>r.append(el('td',String(c))));log.append(r)};
+  tr('Date / opponent',bb?'Def. / min':basis.selectedOptions[0].text,'Stat','Result');
+  a.forEach((g,i)=>tr(g.date+' · '+g.opponent,(rank(g)?'#'+rank(g):'—')+(bb?' / '+g.minutes:''),g.value,outcomes[i]));
+ }
+ panel.oninput=refresh;
+ down.onclick=()=>{slider.stepDown();refresh()};up.onclick=()=>{slider.stepUp();refresh()};
+ reset.onclick=()=>{sample.value='10';mode.value=tier.value='';if(basis)basis.value=initial;slider.value=line;refresh()};
+ refresh();$('formCaption').after(panel);
+}
+
+async function nfl45b(row,line,side,controller){
+ const client=root.supabaseClient||root.supabase;
+ const token=(await client.auth.getSession()).data?.session?.access_token;
+ if(!token||controller.signal.aborted)return false;
+ const params=new URLSearchParams({player:row.Description,market:row.Market});
+ const res=await fetch(root.API_BASE+'/api/nfl/advanced-history?'+params,{signal:controller.signal,headers:{Authorization:'Bearer '+token}});
+ if(!res.ok)throw Error('NFL history '+res.status);
+ const result=await res.json();
+ if(controller!==reportRequest||controller.signal.aborted)return true;
+ if(result.status==='ambiguous'){
+   $('formCaption').textContent='Multiple players match this name. History withheld.';
+   $('edgeGameLogChart').textContent='Player identity needs review.';
+   $('edgeGameLogTable').replaceChildren();return true;
+ }
+ if(!result.game_log?.length)return false;
+ const games=result.game_log,yr=result.season,prop=propTitle('americanfootball_nfl',row.Market);
+ const codes='ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LV LAC LA MIA MIN NE NO NYG NYJ PHI PIT SF SEA TB TEN WAS'.split(' ');
+ const names='Cardinals Falcons Ravens Bills Panthers Bears Bengals Browns Cowboys Broncos Lions Packers Texans Colts Jaguars Chiefs Raiders Chargers Rams Dolphins Vikings Patriots Saints Giants Jets Eagles Steelers 49ers Seahawks Buccaneers Titans Commanders'.split(' ');
+ function code(t){
+  const s=String(t||'').trim().toUpperCase();
+  return s==='LAR'?'LA':codes.includes(s)?s:codes[names.findIndex(n=>s.split(' ').pop()===n.toUpperCase())];
+ }
+ const pair=String(row.Event||row.event_title||'').split(/\s+(?:vs\.?|@|at)\s+/i).map(code);
+ const team=code(row.BTBTPlayerTeam)||code(row.Team)||code(row.team)||games[0].team;
+ const opp=code(row.BTBTOpponent)||(pair.length===2&&pair.includes(team)?pair.find(t=>t!==team):null);
+ const panel=el('div');panel.id='nfl45b';
+ const tools=el('div','','tools45'),details=el('details'),summary=el('summary','Filter games'),grid=el('div','','grid45');
+ const fine=el('div','','fine45'),down=el('button','− 0.5'),up=el('button','+ 0.5'),readout=el('span');
+ down.type=up.type='button';
+ down.setAttribute('aria-label','Lower research line by half a point');
+ up.setAttribute('aria-label','Raise research line by half a point');
+ fine.append(down,readout,up);
+ panel.append(tools,fine,details);details.append(summary,grid);
+ function select(parent,title,options){
+   const label=el('label',title),input=el('select');
+   for(const [v,text] of options)input.add(new Option(text,String(v)));
+   label.append(input);parent.append(label);return input;
+ }
+ const window45=select(tools,'Sample',[[3,'Last 3'],[5,'Last 5'],[10,'Last 10'],[15,'Last 15'],[yr,yr+' season'],[yr-1,(yr-1)+' season'],['all','All games']]);
+ window45.value='10';
+ const slider=el('input'),wrap=el('label','Explore line'),reset=el('button','Reset');
+ slider.type='range';slider.step='0.5';slider.min=Math.floor(Math.min(0,line,...games.map(g=>g.value)));slider.max=Math.ceil(Math.max(line+5,...games.map(g=>g.value))+1);slider.value=line;
+ wrap.append(slider);reset.type='button';tools.append(wrap,reset);
+ const venue=select(grid,'Location',[['','All venues'],['home','Home'],['away','Away']]);
+ const rival=select(grid,'Opponent',[['','All teams'],...opp?[[opp,'vs '+opp]]:[]]);rival.disabled=!opp;
+ const rest=select(grid,'Days between games',[['','All rest'],['short','Under 7'],['normal','7 days'],['long','8+ days']]);
+ rest.disabled=!games.some(g=>g.rest!=null);
+ const phase=select(grid,'Competition',[['','All games'],['REG','Regular season'],['POST','Playoffs']]);
+ phase.options[2].disabled=!games.some(g=>g.phase==='POST');
+ const kind=select(grid,'Defense type',[['pass_rank','Passing'],['rush_rank','Rushing']]);
+ const initial=row.Market.startsWith('player_rush')?'rush_rank':'pass_rank';kind.value=initial;
+ const def=select(grid,'Defense rank',[['','Any rank'],[1,'Top 10'],[2,'11–22'],[3,'Bottom 10']]);
+ const players=new Map();
+ for(const g of games)if(g.team===team)for(const [id,name] of Object.entries(g.mates||{}))players.set(id,name);
+ const mate=select(grid,'Teammate',[['','Any teammate'],...[...players].sort((a,b)=>a[1].localeCompare(b[1]))]);
+ const shared=select(grid,'Same game log',[[1,'Listed together'],[0,'Not listed']]);
+ details.append(el('div','Sample first, then filters. Defense uses average game EPA allowed per play before each week, once all 32 teams have 3 games. Teammates use '+team+' logs between first and last shared games. Missing names do not confirm inactivity. Unknown splits are excluded.'+(rest.disabled?' No rest data for this player.':'')+(phase.options[2].disabled?' No playoff logs yet.':''),'note45'));
+ const footer=el('div','','note45'),metrics=el('details'),stats=el('div','','grid45');
+ metrics.append(el('summary','Position stats'),stats);panel.append(footer,metrics);
+ const filters=[venue,rival,rest,def,phase,mate];
+ const mean=(a,k)=>{const values=a.filter(g=>g[k]!=null);return values.length?(values.reduce((s,g)=>s+Number(g[k]),0)/values.length).toFixed(1):'—'};
+ const qb=games[0].position==='QB',back=['RB','FB'].includes(games[0].position);
+ function breakdown(a){
+  stats.replaceChildren();
+  function stat(title,value){const cell=el('div','','note45');cell.append(el('b',title+' · '+value));stats.append(cell)}
+  function ratio(label,x,y,pct=false){
+   const valid=a.filter(g=>g[x]!=null&&g[y]!=null);
+   const sum=k=>valid.reduce((s,g)=>s+Number(g[k]),0);
+   stat(label,sum(y)?(sum(x)/sum(y)*(pct?100:1)).toFixed(1)+(pct?'%':''):'—');
+  }
+  const avg=(label,k)=>stat(label,mean(a,k));
+  if(qb){
+   avg('Attempts','attempts');ratio('Completion','completions','attempts',true);
+   avg('Pass yards','passing_yards');avg('Air yards','passing_air_yards');avg('Sacks','sacks_suffered');avg('Pass EPA','passing_epa');
+  }
+  if(qb||back||row.Market.includes('rush')){
+   avg('Carries','carries');avg('Rush yards','rushing_yards');ratio('Yards / carry','rushing_yards','carries');avg('Rush EPA','rushing_epa');
+  }
+  if(!qb||row.Market.includes('reception')){
+   avg('Targets','targets');avg('Receptions','receptions');ratio('Catch rate','receptions','targets',true);avg('Receiving yards','receiving_yards');
+   ratio('Yards / catch','receiving_yards','receptions');avg('After catch','receiving_yards_after_catch');avg('Receiving EPA','receiving_epa');
+  }
+  stats.append(el('div','Per-game averages where recorded. Rates use totals. EPA = expected points added.','note45'));
+ }
+ function refresh(){
+   const n=window45.value,v=Number(slider.value),id=mate.value;
+   shared.disabled=!id;
+   const indices=games.flatMap((g,i)=>g.team===team&&g.mates?.[id]?[i]:[]);
+   const base=n==='all'?games:Number(n)>15?games.filter(g=>g.season===Number(n)):games.slice(0,Number(n));
+   const sample=base.filter(g=>{
+    const rank=g[kind.value],index=games.indexOf(g);
+    return (!venue.value||g.venue===venue.value)&&(!rival.value||g.opponent===rival.value)&&
+     (!rest.value||(g.rest!=null&&(g.rest<7?'short':g.rest===7?'normal':'long')===rest.value))&&
+     (!phase.value||g.phase===phase.value)&&(!def.value||(rank!=null&&(rank<=10?1:rank<=22?2:3)===Number(def.value)))&&
+     (!id||(g.team===team&&g.mates&&index>=indices[0]&&index<=indices[indices.length-1]&&Boolean(g.mates[id])===(shared.value==='1')));
+   });
+   const count=filters.filter(f=>f.value).length;
+   summary.textContent='Filter games'+(count?' · '+count+' active':'');
+   const label=side.toUpperCase()+' '+v;
+   readout.textContent=label;
+   down.disabled=v<=Number(slider.min);up.disabled=v>=Number(slider.max);
+   $('formLine').textContent=(v!==line?'Explore · ':'')+label;
+   $('formPlot').setAttribute('aria-label',prop+' · '+label);
+   drawForm(sample.slice(0,10),v,side);
+   const outcomes=sample.map(g=>summarize([g],v,side).games[0].result);
+   const hits=outcomes.filter(x=>x==='hit').length,push=outcomes.filter(x=>x==='push').length,total=sample.length-push;
+   $('formHits').textContent=total?hits+'/'+total+' hits · '+(100*hits/total).toFixed(1)+'%':sample.length?'Pushes only':'No matches';
+   $('formCaption').textContent=sample.length?sample.length+' games · Avg '+mean(sample,'value')+' · '+push+' pushes excluded'+(sample.length<5?' · Small sample':''):'No games match. Widen the sample or reset.';
+   footer.textContent=(v!==line?'Tracker and model stay at '+side.toUpperCase()+' '+line+'. ':'')+(sample.length>10?'Chart shows latest 10 matches. ':'')+'Historical logs · Mint = hit, slate = miss, gold = push.';
+   breakdown(sample);
+   $('edgeGameLogChart').textContent=prop+' · '+label+' · '+sample.length+' games';
+   const log=$('edgeGameLogTable');log.replaceChildren();
+   function tr(...values){const r=el('tr');for(const x of values)r.append(el('td',String(x)));log.append(r)}
+   tr('Week / opponent',kind.value==='pass_rank'?'Pass D':'Rush D','Stat','Result');
+   sample.forEach((g,i)=>tr(g.season+' W'+g.week+' '+(g.venue==='away'?'@ ':'vs ')+g.opponent,g[kind.value]?'#'+g[kind.value]:'—',g.value,outcomes[i]));
+ }
+ down.onclick=()=>{slider.stepDown();refresh()};
+ up.onclick=()=>{slider.stepUp();refresh()};
+ panel.oninput=refresh;
+ reset.onclick=()=>{for(const f of [...filters,shared])f.selectedIndex=0;kind.value=initial;window45.value='10';slider.value=line;refresh()};
+ refresh();$('formCaption').after(panel);
+ return true;
+}
+
+function nba45(row,line,side,result,table,key,prop){
+ const games=result.game_log,yr=result.season;
+ const canonical=t=>norm(t).replace(/^los angeles clippers$/,'la clippers');
+ const teams=row.away_team&&row.home_team?[row.away_team,row.home_team]:String(row.Event||row.event_title||'').split(/\s+(?:vs\.?|@|at)\s+/i);
+ const team=canonical(row.player_team||games[0].team);
+ const opp=teams.length===2&&teams.some(t=>canonical(t)===team)?teams.find(t=>canonical(t)!==team):null;
+ const panel=el('div');panel.id='nba45';
+ $('formCaption').after(panel);
+ const tools=el('div','','tools45'),details=el('details'),summary=el('summary','Filter games'),grid=el('div','','grid45');
+ panel.append(tools,details);details.append(summary,grid);
+ function select(parent,title,options){
+   const label=el('label',title),input=el('select');
+   for(const [v,text] of options) input.add(new Option(text,String(v)));
+   label.append(input);parent.append(label);return input;
+ }
+ const window45=select(tools,'Sample',[[5,'Last 5'],[10,'Last 10'],[20,'Last 20'],[30,'Last 30'],[yr,'This season'],[yr-1,'Prior season'],['all','All games']]);
+ window45.value='10';
+ const slider=el('input'),wrap=el('label','Explore line');
+ slider.type='range';slider.min=0;slider.step='0.5';slider.max=Math.ceil(Math.max(line+5,...games.map(g=>g.value))+1);slider.value=line;
+ wrap.append(slider);const reset=el('button','Reset');reset.type='button';tools.append(wrap,reset);
+ const venue=select(grid,'Location',[['','Any venue'],['Home','Home'],['Away','Away']]);
+ const rival=select(grid,'Opponent',[['','All opponents'],...opp?[[1,'vs '+opp]]:[]]);rival.disabled=!opp;
+ const rest=select(grid,'Team rest',[['','Any rest'],[0,'Back-to-back'],[1,'1 day off'],[2,'2+ days off']]);
+ const def=select(grid,'Defense rank',[['','Any defense'],[1,'Top 10'],[2,'11–20'],[3,'21–30']]);
+ const mins=select(grid,'Minutes played',[['','Any minutes'],...[10,15,20,25,30,35,40].map(n=>[n,n+'+ min'])]);
+ const phase=select(grid,'Competition',[['','All games'],[2,'Regular season'],[3,'Playoffs']]);
+ const players=new Map();
+ for(const g of games)if(canonical(g.team)===team)for(const [id,name] of Object.entries(g.mates||{}))players.set(id,name);
+ const mate=select(grid,'Teammate',[['','Any teammate'],...[...players].sort((a,b)=>a[1].localeCompare(b[1]))]);
+ const shared=select(grid,'Same box score',[[1,'Played together'],[0,'Not listed']]);
+ const note=el('div','Window first, then filters. Teammate splits use '+(row.player_team||games[0].team)+' games between first and last shared appearances. Not listed does not confirm injury or absence. Unknown splits are excluded.','note45');
+ details.append(note);
+ const footer=el('div','','note45');panel.append(footer);
+ const avg=(a,k)=>a.length?(a.reduce((s,g)=>s+Number(g[k]),0)/a.length).toFixed(1):'—';
+ const season=games.filter(g=>g.season===yr);
+ key('Last 5 avg '+avg(games.slice(0,5),'value')+' · Season avg '+avg(season,'value')+' ('+season.length+' games)');
+ key('Last 5 minutes '+avg(games.slice(0,5),'minutes')+' · Season minutes '+avg(season,'minutes'));
+ table('edgeMatchupTable','Opponent',opp||'Unconfirmed');
+ for(const t of teams){
+   const r=result.teams.find(g=>canonical(g.team)===canonical(t));
+   if(r)table('edgeMatchupTable',r.team,'Offense #'+r.offense+' · Defense #'+r.defense+' · Pace #'+r.pace+' ('+r.n+' games)');
+ }
+ table('edgeMatchupTable','Team ranks',result.teams.length?'Regular season through prior day. Points scored and allowed per 100 possessions. Pace per 48 minutes.':'Waiting for 5 games per team.');
+ table('edgeDetailsTable','History','ESPN · Games played. Defense filters use pregame regular-season team ranks, excluding the earliest partial season. Season samples include playoffs.');
+ const filters=[venue,rival,rest,def,mins,phase,mate];
+ function refresh(){
+   const n=window45.value,v=Number(slider.value),id=mate.value;
+   shared.disabled=!id;
+   const dates=id?games.filter(g=>canonical(g.team)===team&&g.mates?.[id]).map(g=>g.date):[];
+   const base=n==='all'?games:Number(n)>30?games.filter(g=>g.season===Number(n)):games.slice(0,Number(n));
+   const sample=base.filter(g=>
+    (!venue.value||g.venue===venue.value)&&(!rival.value||canonical(g.opponent)===canonical(opp))&&
+    (!rest.value||(g.rest!=null&&Math.min(2,g.rest)===Number(rest.value)))&&
+    (!def.value||(g.defense!=null&&Math.ceil(g.defense/10)===Number(def.value)))&&
+    (!mins.value||g.minutes>=Number(mins.value))&&(!phase.value||g.phase===Number(phase.value))&&
+    (!id||(canonical(g.team)===team&&g.mates&&g.date>=dates[dates.length-1]&&g.date<=dates[0]&&Boolean(g.mates[id])===(shared.value==='1'))));
+   const count=filters.filter(f=>f.value).length;
+   summary.textContent='Filter games'+(count?' · '+count+' active':'');
+   const label=side.toUpperCase()+' '+v;
+   $('formLine').textContent=(v!==line?'Explore · ':'')+label;
+   drawForm(sample.slice(0,10),v,side);
+   const outcomes=sample.map(g=>summarize([g],v,side).games[0].result);
+   const hits=outcomes.filter(x=>x==='hit').length,push=outcomes.filter(x=>x==='push').length,decided=sample.length-push;
+   $('formHits').textContent=decided?hits+'/'+decided+' hits · '+(100*hits/decided).toFixed(1)+'%':sample.length?'Pushes only':'No matches';
+   $('formCaption').textContent=sample.length?sample.length+' games · Avg '+avg(sample,'value')+' · '+avg(sample,'minutes')+' min · '+push+' pushes excluded from hit rate'+(sample.length<5?' · Small sample':''):'No qualifying games. Widen the sample or reset filters.';
+   footer.textContent=(v!==line?'Tracker and model stay at '+side.toUpperCase()+' '+line+'. ':'')+(sample.length>10?'Chart shows latest 10 matches. ':'')+'Historical results only. Mint = hit, slate = miss, gold = push.';
+   $('edgeGameLogChart').textContent=prop+' · '+label+' · '+sample.length+' matches';
+   $('edgeGameLogTable').replaceChildren();
+   table('edgeGameLogTable','Date / opponent','Min','Stat','Result');
+   sample.forEach((g,i)=>table('edgeGameLogTable',g.date+' · '+g.opponent,Math.round(g.minutes),g.value,outcomes[i]));
+ }
+ panel.oninput=refresh;
+ reset.onclick=()=>{for(const f of [...filters,shared])f.selectedIndex=0;window45.value='10';slider.value=line;refresh()};
+ refresh();
+}
+
 async function nbaReport(row,line,side,controller){
  const current=()=>reportRequest===controller&&!controller.signal.aborted;
  $('reportSummary').querySelectorAll('.nfl-edge-summary').forEach(n=>n.remove());
@@ -15916,6 +16554,7 @@ async function nbaReport(row,line,side,controller){
  const params=new URLSearchParams({player:row.Description,market:row.Market});
  const start=board?.starts.get(String(row.event_id));
  if(Number.isFinite(start))params.set('before',new Date(start*1000).toISOString());
+ params.set('advanced','true');
  const url=root.API_BASE+'/api/nba/player-history?'+params;
  const res=await fetch(url,{signal:controller.signal,headers:{Authorization:'Bearer '+session.access_token}});
  if(!res.ok)throw Error('History unavailable');
@@ -15941,6 +16580,8 @@ async function nbaReport(row,line,side,controller){
    key(msg);$('formCaption').textContent=msg;$('edgeGameLogChart').textContent=msg;
    table('edgeMatchupTable','Recent meetings',msg);return;
  }
+ if(result.advanced)return nba45(row,line,side,result,table,key,prop);
+ key('Advanced filters unavailable. Showing recent games.');
  row._form(games);
  key('Last '+games.length+' · '+record(games));
  if(games.length>5)key('Last 5 · '+record(games.slice(0,5)));
@@ -15960,6 +16601,10 @@ async function nbaReport(row,line,side,controller){
 
 function connectReport(row,k){
  cancelReport();
+ $('nba45')?.remove();
+ $('nfl45b')?.remove();
+ $('college45c')?.remove();
+ $('research45c')?.remove();research45c?.abort();research45c=null;
  const {line,side,p,s}=offer(row,k);
  const sport=board?.sport||(typeof selectedSport==='string'?selectedSport:'');
  const supported=['basketball_nba','americanfootball_nfl','americanfootball_ncaaf','basketball_ncaab','baseball_mlb'].includes(sport);
@@ -15997,7 +16642,18 @@ function connectReport(row,k){
    NoVigWinProb:p,NoVigProb:p,NoVigBooksUsed:s?.booksUsed,_canonicalNoVig:s,_brainPlay:s?.brain,_fireLevel:s?.fireLevel};
   try{
     if(sport==='basketball_nba')await nbaReport(data,line,side,controller);else await openEdgeProfile(data,{signal:controller.signal,sport});
-    if(loadLog&&!controller.signal.aborted)await loadLog(controller.signal);
+    if(loadLog&&!controller.signal.aborted){
+      let ready=false;
+      if(sport==='americanfootball_nfl'&& !controller.signal.aborted){
+        try{ready=await nfl45b(data,line,side,controller)}
+        catch(e){if(!controller.signal.aborted)console.warn('NFL splits unavailable',e.message)}
+      }
+      if(!ready&&controller===reportRequest&&!controller.signal.aborted){
+        await loadLog(controller.signal);
+        if(sport==='americanfootball_nfl'&&controller===reportRequest&&!controller.signal.aborted)
+          note.textContent='Advanced filters unavailable for this prop. Showing standard report.';
+      }
+    }
     if(controller.signal.aborted)throw Error('Stopped');
   }catch(err){
     if(controller!==reportRequest)return;
@@ -16006,7 +16662,7 @@ function connectReport(row,k){
     for(const id of ['edgeGameLogChart','edgeGameLogTable','edgeDetailsTable','edgeMatchupTable'])$(id).replaceChildren();
     $('reportSummary').hidden=true;$('edgeFlag').hidden=true;
     started=false;load.hidden=false;
-  }finally{clearTimeout(timeout)}
+  }finally{clearTimeout(timeout);if(controller===reportRequest)start45c(sport,row,line,side)}
  }
  for(const b of buttons){
   const tab=b.dataset.edgeTab;
@@ -16016,7 +16672,7 @@ function connectReport(row,k){
  }
  activate('summary');
  load.onclick=report;
- if(canReport)report();
+ if(canReport)report();else start45c(sport,row,line,side);
  function label(){
   add.disabled=!pick||!s||!p;
   add.textContent=add.disabled?'No supported pick for '+platformNames[k]:
